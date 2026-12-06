@@ -1,0 +1,53 @@
+# file env & kunci rahasia (contohnya tetap disimpan di .env.example)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# data arsip & backup lokal, jangan sampai ikut ke-push ke github
+/backups/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.db
+
+# file biner gede & folder library php, node, python
+/bin/*.exe
+/Arsip.Scn/vendor/
+/Arsip.Scn/node_modules/
+/ocr-service/.venv/
+**/__pycache__/
+*.py[cod]
+
+# file cache, log, & status sementara laravel
+*.log
+/Arsip.Scn/storage/app/active_db_driver.txt
+/Arsip.Scn/storage/app/tunnel_url.txt
+/Arsip.Scn/storage/framework/cache/data/*
+/Arsip.Scn/storage/framework/sessions/*
+/Arsip.Scn/storage/framework/views/*
+/Arsip.Scn/storage/framework/testing/*
+/Arsip.Scn/storage/logs/*
+!/Arsip.Scn/storage/logs/.gitignore
+/Arsip.Scn/bootstrap/cache/*.php
+/Arsip.Scn/public/build/
+/Arsip.Scn/public/hot
+/Arsip.Scn/public/storage
+.phpunit.result.cache
+/.phpunit.cache/
+
+# file bawaan OS, shortcut, & setting editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.lnk
+*.tmp
+*.bak
+.vscode/
+.idea/
+.cursor/
+.codex/
+.zed/

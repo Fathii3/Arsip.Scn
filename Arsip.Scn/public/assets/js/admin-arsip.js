@@ -1,0 +1,454 @@
+import { apiRequest } from './api.js';
+import {
+  escapeHtml, toast, refreshIcons, formatTime, statusBadge,
+  fieldTypeLabel, typedInputAttrs, bindTypedInputs, isoToDateSlash, dateSlashToIso,
+} from './ui.js';
+
+// modul verifikasi antrean, cari arsip, & modal tambah/edit arsip
+export function createArsipModule(state, { onSummaryChanged, onArsipChanged }) {
+  // 1. verifikasi antrean pending
+  async function loadPending() {
+    const params = new URLSearchParams();
+    const bid = document.getElementById('verif-filter-bagian').value;
+    const kid = document.getElementById('verif-filter-kategori').value;
+    if (bid) params.set('bagian_id', bid);
+    if (kid) params.set('jenis_berkas_id', kid);
+
+    const res = await apiRequest(`/api/admin/arsip/pending?${params}`);
+    state.pending = res.items;
+    renderPendingQueue();
+  }
+
+  function renderPendingQueue() {
+    const list = document.getElementById('pending-queue');
+    if (!state.pending.length) {
+      list.innerHTML = '<div class="card empty-state"><p>Antrean verifikasi kosong.</p></div>';
+      document.getElementById('pending-detail').innerHTML = '<div class="empty-state"><p>Tidak ada arsip PENDING saat ini.</p></div>';
+      return;
+    }
+
+    if (!state.pending.some((x) => x.id === state.selectedPendingId)) {
+      state.selectedPendingId = state.pending[0].id;
+    }
+
+    list.innerHTML = state.pending.map((item) => `
+      <div class="queue-card ${item.id === state.selectedPendingId ? 'active' : ''}" data-pick-pending="${item.id}">
+        <div class="queue-title">#${item.id} ${escapeHtml(item.judul_dokumen)}</div>
+        <div class="queue-meta">
+          <span>${escapeHtml(item.nama_bagian || '-')} · ${escapeHtml(item.nama_berkas || '-')}</span>
+          <span class="tabular">${formatTime(item.scanned_at)}</span>
+        </div>
+        <div class="mt-sm"><span class="location-pill tabular">${escapeHtml(item.lokasi_fisik)}</span></div>
+      </div>
+    `).join('');
+
+    list.querySelectorAll('[data-pick-pending]').forEach((card) => {
+      card.addEventListener('click', () => {
+        state.selectedPendingId = Number(card.dataset.pickPending);
+        renderPendingQueue();
+      });
+    });
+
+    renderPendingDetail(state.pending.find((x) => x.id === state.selectedPendingId));
+  }
+
+  function renderPendingDetail(item) {
+    const detail = document.getElementById('pending-detail');
+    if (!item) return;
+
+    const boksOpts = state.lokasi.boks.map((b) =>
+      `<option value="${b.id}" ${Number(b.id) === Number(item.boks_id) ? 'selected' : ''}>${escapeHtml(b.kode_lemari)} › ${escapeHtml(b.kode_rak)} › ${escapeHtml(b.kode_boks)} (${escapeHtml(b.nama_boks)})</option>`
+    ).join('');
+
+    const cat = state.jenisBerkas.find((c) => Number(c.id) === Number(item.jenis_berkas_id));
+    const fieldMeta = new Map((cat?.fields || []).map((f) => [f.nama_field, f]));
+    const dynInputs = Object.entries(item.data_field_json || {}).map(([k, v]) => {
+      const meta = fieldMeta.get(k);
+      const tipe = meta?.tipe_data || 'TEXT';
+      const label = meta?.label_field || k;
+      const { value, attrs } = typedInputAttrs(tipe, v);
+      return `
+        <div class="field-group">
+          <label class="field-label">${escapeHtml(label)} <span class="field-type-tag">(${escapeHtml(fieldTypeLabel(tipe))})</span></label>
+          <input class="input tabular" ${attrs} data-dyn-key="${escapeHtml(k)}" value="${escapeHtml(value)}">
+        </div>
+      `;
+    }).join('');
+
+    detail.innerHTML = `
+      <div class="section-head mb-md">
+        <div>
+          <h3 class="section-title">Detail Arsip #${item.id}</h3>
+          <div class="text-meta">
+            ${escapeHtml(item.nama_bagian)} · ${escapeHtml(item.nama_berkas)} · HP: ${escapeHtml(item.nama_perangkat)}
+          </div>
+        </div>
+        ${statusBadge(item.status)}
+      </div>
+
+      <form id="form-verify-edit">
+        <div class="field-group">
+          <label class="field-label">Judul Dokumen</label>
+          <input class="input" name="judul_dokumen" value="${escapeHtml(item.judul_dokumen)}" required>
+        </div>
+        <div class="field-group">
+          <label class="field-label">Lokasi Fisik (Lemari › Rak › Boks)</label>
+          <select class="select" name="boks_id">${boksOpts}</select>
+        </div>
+        <div class="form-grid-2">
+          <div class="field-group"><label class="field-label">Nomor Dokumen</label><input class="input tabular" name="nomor_dokumen" value="${escapeHtml(item.nomor_dokumen || '')}"></div>
+          <div class="field-group"><label class="field-label">Nama Nasabah / Pihak</label><input class="input" name="nama_nasabah_pihak" value="${escapeHtml(item.nama_nasabah_pihak || '')}"></div>
+          <div class="field-group"><label class="field-label">Nomor CIF</label><input class="input tabular" name="nomor_cif" type="text" inputmode="numeric" pattern="[0-9]*" data-field-type="NUMBER" value="${escapeHtml(item.nomor_cif || '')}"></div>
+          <div class="field-group"><label class="field-label">Nomor Rekening</label><input class="input tabular" name="nomor_rekening" type="text" inputmode="numeric" pattern="[0-9]*" data-field-type="NUMBER" value="${escapeHtml(item.nomor_rekening || '')}"></div>
+        </div>
+
+        ${dynInputs ? `<div class="section-divider"><div class="field-label mb-sm">Kolom Isian Dokumen</div><div class="form-grid-2">${dynInputs}</div></div>` : ''}
+
+        <details class="details-box mb-md">
+          <summary>Teks Mentah Hasil OCR</summary>
+          <pre class="details-pre">${escapeHtml(item.raw_ocr_text || '(kosong)')}</pre>
+        </details>
+
+        <div class="field-group">
+          <label class="field-label">Catatan Verifikasi Admin</label>
+          <input class="input" name="catatan_verifikasi" value="${escapeHtml(item.catatan_verifikasi || '')}" placeholder="Catatan opsional...">
+        </div>
+
+        <div class="row-between row-wrap mt-md">
+          <button type="button" class="btn btn-danger btn-sm" id="btn-del-arsip">Hapus</button>
+          <div class="row-md">
+            <button type="submit" class="btn btn-outline btn-sm">Simpan Perubahan</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-approve-arsip">Setujui Arsip</button>
+          </div>
+        </div>
+      </form>
+    `;
+
+    bindTypedInputs(detail);
+
+    const collectBody = () => {
+      const f = detail.querySelector('#form-verify-edit');
+      const dyn = {};
+      f.querySelectorAll('[data-dyn-key]').forEach((inp) => { dyn[inp.dataset.dynKey] = inp.value.trim(); });
+      return {
+        judul_dokumen: f.judul_dokumen.value.trim(),
+        boks_id: Number(f.boks_id.value),
+        nomor_dokumen: f.nomor_dokumen.value.trim() || null,
+        nama_nasabah_pihak: f.nama_nasabah_pihak.value.trim() || null,
+        nomor_cif: f.nomor_cif.value.trim() || null,
+        nomor_rekening: f.nomor_rekening.value.trim() || null,
+        catatan_verifikasi: f.catatan_verifikasi.value.trim() || null,
+        data_field_json: dyn,
+      };
+    };
+
+    detail.querySelector('#form-verify-edit').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await apiRequest(`/api/admin/arsip/${item.id}`, { method: 'PUT', body: collectBody() });
+        toast('Perubahan arsip disimpan.');
+        await loadPending();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+
+    detail.querySelector('#btn-approve-arsip').addEventListener('click', async () => {
+      try {
+        await apiRequest(`/api/admin/arsip/${item.id}`, { method: 'PUT', body: collectBody() });
+        await apiRequest(`/api/admin/arsip/${item.id}/approve`, { method: 'POST' });
+        toast('Arsip disetujui (APPROVED).');
+        await Promise.all([loadPending(), onSummaryChanged()]);
+      } catch (err) { toast(err.message, 'error'); }
+    });
+
+    detail.querySelector('#btn-del-arsip').addEventListener('click', async () => {
+      if (!confirm('Hapus (soft delete) arsip ini dari antrean?')) return;
+      try {
+        await apiRequest(`/api/admin/arsip/${item.id}`, { method: 'DELETE' });
+        toast('Arsip dihapus.');
+        await Promise.all([loadPending(), onSummaryChanged()]);
+      } catch (err) { toast(err.message, 'error'); }
+    });
+  }
+
+  // 2. cari arsip yang sudah disetujui
+  function renderSearchSummaryCell(it) {
+    const cat = state.jenisBerkas.find((c) => Number(c.id) === Number(it.jenis_berkas_id));
+    const data = it.data_field_json || {};
+    if (cat && cat.fields.length && Object.keys(data).length) {
+      const shown = cat.fields.filter((f) => Number(f.show_in_summary ?? 1) === 1);
+      if (!shown.length) return '<span class="text-muted">-</span>';
+      const lines = shown
+        .map((f) => {
+          const rawVal = String(data[f.nama_field] ?? '').trim();
+          if (!rawVal) return '';
+          const val = String(f.tipe_data || '').toUpperCase() === 'DATE' ? isoToDateSlash(rawVal) : rawVal;
+          return f.nama_field === 'nama_nasabah'
+            ? `<div><strong>${escapeHtml(val)}</strong></div>`
+            : `<div><span class="text-muted">${escapeHtml(f.label_field)}:</span> ${escapeHtml(val)}</div>`;
+        })
+        .filter(Boolean);
+      if (lines.length) return lines.join('');
+    }
+
+    return [
+      it.nama_nasabah_pihak ? `<div><strong>${escapeHtml(it.nama_nasabah_pihak)}</strong></div>` : '',
+      it.nomor_cif ? `<div><span class="text-muted">CIF:</span> ${escapeHtml(it.nomor_cif)}</div>` : '',
+      it.nomor_rekening ? `<div><span class="text-muted">Rek:</span> ${escapeHtml(it.nomor_rekening)}</div>` : '',
+      it.nomor_dokumen ? `<div><span class="text-muted">No:</span> ${escapeHtml(it.nomor_dokumen)}</div>` : '',
+    ].join('') || '<span class="text-muted">-</span>';
+  }
+
+  async function runSearch() {
+    const params = new URLSearchParams();
+    const q = document.getElementById('search-q').value.trim();
+    const bid = document.getElementById('search-bagian').value;
+    const kid = document.getElementById('search-kategori').value;
+    const lid = document.getElementById('search-lemari').value;
+    if (q) params.set('q', q);
+    if (bid) params.set('bagian_id', bid);
+    if (kid) params.set('jenis_berkas_id', kid);
+    if (lid) params.set('lemari_id', lid);
+
+    const res = await apiRequest(`/api/admin/arsip/search?${params}`);
+    const wrap = document.getElementById('search-results');
+    if (!res.items.length) {
+      wrap.innerHTML = '<div class="card empty-state"><p>Tidak ditemukan arsip yang cocok.</p></div>';
+      return;
+    }
+
+    wrap.innerHTML = `
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Dokumen &amp; Kategori</th><th>Data Utama</th><th>Alamat Fisik Kertas</th><th>Diverifikasi</th><th>Aksi</th></tr></thead>
+          <tbody>
+            ${res.items.map((it) => `
+              <tr>
+                <td>
+                  <strong>${escapeHtml(it.judul_dokumen)}</strong><br>
+                  <span class="badge badge-tosca">${escapeHtml(it.nama_bagian)} · ${escapeHtml(it.nama_berkas)}</span>
+                </td>
+                <td class="tabular">${renderSearchSummaryCell(it)}</td>
+                <td>
+                  <span class="location-pill tabular">${escapeHtml(it.lokasi_fisik)}</span>
+                  <div class="text-muted mt-sm">${escapeHtml(it.ruangan || '')}</div>
+                </td>
+                <td class="tabular">${formatTime(it.verified_at)}</td>
+                <td class="nowrap">
+                  <button class="btn btn-outline btn-sm" data-arsip-edit="${it.id}">Edit</button>
+                  <button class="btn btn-danger btn-sm" data-arsip-del="${it.id}">Hapus</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    bindRowActions(wrap);
+  }
+
+  // 3. tambah, edit, & hapus arsip
+  function bindRowActions(container) {
+    container.querySelectorAll('[data-arsip-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => openEditModal(Number(btn.dataset.arsipEdit)));
+    });
+    container.querySelectorAll('[data-arsip-del]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Hapus (soft delete) arsip ini? Riwayat log verifikasi tetap tersimpan.')) return;
+        try {
+          await apiRequest(`/api/admin/arsip/${btn.dataset.arsipDel}`, { method: 'DELETE' });
+          toast('Arsip berhasil dihapus.');
+          await onArsipChanged();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+  }
+
+  function addCrudExtraRow(k = '', v = '') {
+    const wrap = document.getElementById('crud-extra-fields');
+    const row = document.createElement('div');
+    row.className = 'extra-field-row';
+    row.innerHTML = `
+      <input class="input" data-extra-k placeholder="Nama kolom" value="${escapeHtml(k)}">
+      <input class="input" data-extra-v placeholder="Nilai" value="${escapeHtml(v)}">
+      <button type="button" class="btn btn-danger btn-icon" aria-label="Hapus kolom">×</button>
+    `;
+    row.querySelector('button').addEventListener('click', () => row.remove());
+    wrap.appendChild(row);
+  }
+
+  function renderCrudDynamicFields(jenisId, existingValues = {}) {
+    const cat = state.jenisBerkas.find((c) => Number(c.id) === Number(jenisId));
+    const dynWrap = document.getElementById('crud-dynamic-fields');
+    document.getElementById('crud-extra-fields').innerHTML = '';
+
+    const templateKeys = new Set();
+    if (cat && cat.fields.length) {
+      dynWrap.innerHTML = cat.fields.map((f) => {
+        templateKeys.add(f.nama_field);
+        const { value, attrs } = typedInputAttrs(f.tipe_data, existingValues[f.nama_field] ?? '');
+        return `
+          <div class="field-group">
+            <label class="field-label">${escapeHtml(f.label_field)} <span class="field-type-tag">(${escapeHtml(fieldTypeLabel(f.tipe_data))})</span></label>
+            <input class="input tabular" ${attrs} data-crud-dyn="${escapeHtml(f.nama_field)}" value="${escapeHtml(value)}" ${f.is_required ? 'required' : ''}>
+          </div>
+        `;
+      }).join('');
+      bindTypedInputs(dynWrap);
+    } else {
+      dynWrap.innerHTML = '';
+    }
+
+    Object.entries(existingValues || {}).forEach(([k, v]) => {
+      if (!templateKeys.has(k)) addCrudExtraRow(k, v);
+    });
+  }
+
+  function fillCrudLocationSelect(selectedBoksId = null) {
+    document.getElementById('crud-boks').innerHTML = state.lokasi.boks.map((b) =>
+      `<option value="${b.id}" ${Number(b.id) === Number(selectedBoksId) ? 'selected' : ''}>${escapeHtml(b.kode_lemari)} › ${escapeHtml(b.kode_rak)} › ${escapeHtml(b.kode_boks)} (${escapeHtml(b.nama_boks)})</option>`
+    ).join('');
+  }
+
+  function fillCrudCategorySelects(presetCatId = null) {
+    const bagSel = document.getElementById('crud-bagian');
+    const catSel = document.getElementById('crud-kategori');
+    const bagCust = document.getElementById('crud-bagian-custom');
+    const catCust = document.getElementById('crud-kategori-custom');
+
+    bagSel.innerHTML = state.bagian.map((b) => `<option value="${b.id}">${escapeHtml(b.nama_bagian)}</option>`).join('') +
+      '<option value="__custom__">+ Bagian Custom...</option>';
+
+    const syncCats = () => {
+      const isCustomBag = bagSel.value === '__custom__';
+      bagCust.classList.toggle('hidden', !isCustomBag);
+      if (isCustomBag) {
+        catSel.innerHTML = '<option value="__custom__">+ Kategori Custom...</option>';
+        catCust.classList.remove('hidden');
+        renderCrudDynamicFields(null, {});
+        return;
+      }
+      const cats = state.jenisBerkas.filter((c) => Number(c.bagian_id) === Number(bagSel.value));
+      catSel.innerHTML = cats.map((c) => `<option value="${c.id}">${escapeHtml(c.nama_berkas)}</option>`).join('') +
+        '<option value="__custom__">+ Kategori Custom...</option>';
+      syncCatFields();
+    };
+
+    const syncCatFields = () => {
+      const isCustomCat = catSel.value === '__custom__';
+      catCust.classList.toggle('hidden', !isCustomCat);
+      renderCrudDynamicFields(isCustomCat ? null : Number(catSel.value), {});
+    };
+
+    bagSel.onchange = syncCats;
+    catSel.onchange = syncCatFields;
+
+    const presetCat = presetCatId ? state.jenisBerkas.find((c) => Number(c.id) === Number(presetCatId)) : null;
+    if (presetCat) bagSel.value = String(presetCat.bagian_id);
+    syncCats();
+    if (presetCat) {
+      catSel.value = String(presetCat.id);
+      syncCatFields();
+    }
+  }
+
+  function openCreateModal(presetCatId = null) {
+    document.getElementById('crud-arsip-id').value = '';
+    document.getElementById('arsip-crud-title').textContent = 'Tambah Arsip Baru (Langsung APPROVED)';
+    document.getElementById('crud-create-cat-wrap').classList.remove('hidden');
+    document.getElementById('crud-ocr-details').classList.add('hidden');
+    document.getElementById('form-arsip-crud').reset();
+    fillCrudLocationSelect(state.lokasi.boks[0]?.id || null);
+    fillCrudCategorySelects(presetCatId);
+    bindTypedInputs(document.getElementById('form-arsip-crud'));
+    document.getElementById('modal-arsip-crud').classList.remove('hidden');
+    refreshIcons();
+  }
+
+  async function openEditModal(id) {
+    try {
+      const res = await apiRequest(`/api/admin/arsip/${id}`);
+      const it = res.item;
+      document.getElementById('crud-arsip-id').value = String(it.id);
+      document.getElementById('arsip-crud-title').textContent = `Edit Arsip #${it.id} (${it.nama_bagian} · ${it.nama_berkas})`;
+      document.getElementById('crud-create-cat-wrap').classList.add('hidden');
+      document.getElementById('crud-judul').value = it.judul_dokumen || '';
+      document.getElementById('crud-nomor-dok').value = it.nomor_dokumen || '';
+      document.getElementById('crud-nama').value = it.nama_nasabah_pihak || '';
+      document.getElementById('crud-cif').value = it.nomor_cif || '';
+      document.getElementById('crud-rekening').value = it.nomor_rekening || '';
+      document.getElementById('crud-tanggal').value = isoToDateSlash(it.tanggal_dokumen || '');
+      document.getElementById('crud-catatan').value = it.catatan_verifikasi || '';
+      fillCrudLocationSelect(it.boks_id);
+      renderCrudDynamicFields(it.jenis_berkas_id, it.data_field_json || {});
+      bindTypedInputs(document.getElementById('form-arsip-crud'));
+
+      document.getElementById('crud-ocr-details').classList.toggle('hidden', !it.raw_ocr_text);
+      document.getElementById('crud-raw-ocr').textContent = it.raw_ocr_text || '';
+      document.getElementById('modal-arsip-crud').classList.remove('hidden');
+      refreshIcons();
+    } catch (err) { toast(err.message, 'error'); }
+  }
+
+  function bindEvents() {
+    document.getElementById('btn-reload-pending').addEventListener('click', loadPending);
+    document.getElementById('verif-filter-bagian').addEventListener('change', loadPending);
+    document.getElementById('verif-filter-kategori').addEventListener('change', loadPending);
+    document.getElementById('search-form').addEventListener('submit', (e) => { e.preventDefault(); runSearch(); });
+    document.getElementById('btn-new-arsip').addEventListener('click', () => openCreateModal(null));
+    document.getElementById('btn-crud-add-field').addEventListener('click', () => addCrudExtraRow());
+
+    document.getElementById('form-arsip-crud').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById('crud-arsip-id').value;
+      const dyn = {};
+      document.querySelectorAll('[data-crud-dyn]').forEach((inp) => { dyn[inp.dataset.crudDyn] = inp.value.trim(); });
+      document.querySelectorAll('#crud-extra-fields > div').forEach((row) => {
+        const k = row.querySelector('[data-extra-k]').value.trim();
+        const v = row.querySelector('[data-extra-v]').value.trim();
+        if (k) dyn[k] = v;
+      });
+
+      const rawTanggal = document.getElementById('crud-tanggal').value.trim();
+      const isoTanggal = rawTanggal ? dateSlashToIso(rawTanggal) : null;
+      if (rawTanggal && !isoTanggal) {
+        toast('Format Tanggal Dokumen tidak valid. Ketik DD/MM/YYYY atau pilih dari kalender.', 'error');
+        return;
+      }
+
+      const payload = {
+        judul_dokumen: document.getElementById('crud-judul').value.trim(),
+        boks_id: Number(document.getElementById('crud-boks').value),
+        nomor_dokumen: document.getElementById('crud-nomor-dok').value.trim() || null,
+        nama_nasabah_pihak: document.getElementById('crud-nama').value.trim() || null,
+        nomor_cif: document.getElementById('crud-cif').value.trim() || null,
+        nomor_rekening: document.getElementById('crud-rekening').value.trim() || null,
+        tanggal_dokumen: isoTanggal,
+        catatan_verifikasi: document.getElementById('crud-catatan').value.trim() || null,
+        data_field_json: dyn,
+      };
+
+      try {
+        if (editId) {
+          await apiRequest(`/api/admin/arsip/${editId}`, { method: 'PUT', body: payload });
+          toast('Perubahan arsip berhasil disimpan.');
+        } else {
+          const bagVal = document.getElementById('crud-bagian').value;
+          const catVal = document.getElementById('crud-kategori').value;
+          payload.bagian_id = bagVal === '__custom__' ? null : Number(bagVal);
+          payload.bagian_custom = bagVal === '__custom__' ? document.getElementById('crud-bagian-custom').value.trim() : null;
+          payload.jenis_berkas_id = catVal === '__custom__' ? null : Number(catVal);
+          payload.jenis_berkas_custom = catVal === '__custom__' ? document.getElementById('crud-kategori-custom').value.trim() : null;
+          await apiRequest('/api/admin/arsip', { method: 'POST', body: payload });
+          toast('Arsip baru berhasil ditambahkan (APPROVED).');
+        }
+        document.getElementById('modal-arsip-crud').classList.add('hidden');
+        await onArsipChanged();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+
+    bindTypedInputs(document.getElementById('form-arsip-crud'));
+  }
+
+  return { loadPending, runSearch, openCreateModal, openEditModal, bindRowActions, bindEvents };
+}
