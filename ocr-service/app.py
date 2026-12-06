@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from datetime import date as _date
 import io
 import os
 import re
@@ -230,7 +231,11 @@ def _clean_by_type(value: str, tipe: str) -> str:
         m = re.search(r"(?:(?:Rp\.?|IDR)\s*)?(\d[\d.,]*)", cleaned, flags=re.IGNORECASE)
         if not m:
             return ""
-        digits = re.sub(r"\D+", "", m.group(1).split(",")[0])
+        raw_num = m.group(1).rstrip(".,")
+        raw_num = re.sub(r",\d{1,2}$", "", raw_num)
+        if "," in raw_num:
+            raw_num = re.sub(r"\.\d{1,2}$", "", raw_num)
+        digits = re.sub(r"\D+", "", raw_num)
         return f"Rp {int(digits):,}".replace(",", ".") if digits else ""
     if tipe == "DATE":
         iso = normalize_iso_date(cleaned)
@@ -288,21 +293,27 @@ def extract_custom_hints(lines: list[str], raw_text: str) -> dict[str, str]:
     return hints
 
 
+def _valid_iso(year: int, month: int, day: int) -> str | None:
+    try:
+        return _date(year, month, day).isoformat()
+    except ValueError:
+        return None
+
+
 def normalize_iso_date(raw_date: str | None) -> str | None:
     if not raw_date:
         return None
     m = re.search(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b", raw_date)
-    if m and 1 <= int(m.group(2)) <= 12 and 1 <= int(m.group(1)) <= 31:
-        return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+    if m:
+        return _valid_iso(int(m.group(3)), int(m.group(2)), int(m.group(1)))
     m_iso = re.search(r"\b(\d{4})[/-](\d{1,2})[/-](\d{1,2})\b", raw_date)
-    if m_iso and 1 <= int(m_iso.group(2)) <= 12 and 1 <= int(m_iso.group(3)) <= 31:
-        return f"{m_iso.group(1)}-{int(m_iso.group(2)):02d}-{int(m_iso.group(3)):02d}"
+    if m_iso:
+        return _valid_iso(int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3)))
     m_txt = re.search(r"\b(\d{1,2})\s+([A-Za-z]{3,10})\s+(\d{4})\b", raw_date)
     if m_txt:
         mo = INDO_MONTHS.get(m_txt.group(2).lower())
-        d = int(m_txt.group(1))
-        if mo and 1 <= d <= 31:
-            return f"{m_txt.group(3)}-{mo}-{d:02d}"
+        if mo:
+            return _valid_iso(int(m_txt.group(3)), int(mo), int(m_txt.group(1)))
     return None
 
 

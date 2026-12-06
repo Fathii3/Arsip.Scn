@@ -257,7 +257,7 @@ function renderDevicesTables() {
         <tbody>${rows}</tbody>
       </table>
     </div>
-  ` : '<div class="empty-state"><p>Belum ada perangkat HP terhubung. Klik <strong>Tambah HP (QR)</strong> untuk mulai.</p></div>';
+  ` : '<div class="empty-state"><p>Belum ada perangkat HP terhubung. Buka menu <strong>Perangkat HP</strong> lalu klik <strong>Buat QR Pairing Baru</strong> untuk mulai.</p></div>';
 
   document.getElementById('devices-table-wrap').innerHTML = html;
   document.getElementById('ringkasan-devices-list').innerHTML = html;
@@ -363,10 +363,19 @@ function startQrCountdown() {
 }
 
 async function reloadDashboard() {
-  await Promise.all([loadSummary(), loadDevices(), loadMasterData()]);
-  syncFilterDropdowns();
-  masterModule.renderAll();
-  refreshIcons();
+  try {
+    await Promise.all([loadSummary(), loadDevices(), loadMasterData()]);
+    syncFilterDropdowns();
+    masterModule.renderAll();
+    refreshIcons();
+  } catch (err) {
+    toast(err.message || 'Gagal memuat data dashboard.', 'error');
+    const errHtml = `<div class="empty-state"><p>Gagal memuat data: ${escapeHtml(err.message || 'Periksa koneksi database.')}</p></div>`;
+    ['ringkasan-bagian-recap', 'ringkasan-devices-list'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && el.querySelector('.panel-skeleton')) el.innerHTML = errHtml;
+    });
+  }
 }
 
 // inisialisasi halaman admin
@@ -388,7 +397,6 @@ async function init() {
 
   bindModalDismiss({ 'modal-qr': () => clearInterval(state.qr.timer) });
 
-  document.getElementById('btn-open-qr').addEventListener('click', openQrModal);
   document.getElementById('btn-open-qr-2').addEventListener('click', openQrModal);
   document.getElementById('btn-apply-url').addEventListener('click', drawQr);
   document.getElementById('btn-regen-qr').addEventListener('click', generateQr);

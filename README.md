@@ -52,7 +52,7 @@ arsip/
 ├── PANDUAN_PINDAH_LAPTOP_DAN_BACKUP.md # Panduan backup, pindah laptop, & switch DB
 ├── start.bat                          # Launcher 1-klik (OCR + Tunnel + Laravel + buka browser)
 ├── start-tunnel.ps1                   # Penjalan Cloudflare Quick Tunnel HTTPS
-├── buat-shortcut-desktop.ps1          # Pembuat shortcut Desktop 1-klik dengan ikon ArsipScan
+├── buat-shortcut-desktop.bat          # Pembuat shortcut Desktop 1-klik (tinggal klik ganda)
 ├── .gitignore                         # Daftar file rahasia/biner/backup yang diabaikan Git
 ├── sql/
 │   ├── schema.sql                     # Struktur 13 tabel inti untuk MySQL/MariaDB
@@ -176,12 +176,8 @@ python -m venv .venv
 > **Catatan:** Pastikan nilai `OCR_INTERNAL_KEY` di `ocr-service\.env` sama persis dengan `OCR_INTERNAL_KEY` di `Arsip.Scn\.env`.
 
 ### 6. Buat Shortcut Desktop 1-Klik
-Kembali ke folder root `arsip`, lalu jalankan:
-```powershell
-cd ..
-powershell -ExecutionPolicy Bypass -File .\buat-shortcut-desktop.ps1
-```
-Ikon **ArsipScan** akan langsung muncul di Desktop Windows. *(Jika suatu saat folder `arsip` dipindah ke drive/folder lain, jalankan ulang perintah ini sekali dan buat ulang `ocr-service\.venv`.)*
+Di folder utama proyek `arsip`, cukup **klik ganda** file `buat-shortcut-desktop.bat`.
+Ikon **ArsipScan** akan langsung muncul di Desktop Windows. *(Jika suatu saat folder `arsip` dipindah ke drive/folder lain, cukup klik ganda lagi `buat-shortcut-desktop.bat` sekali dan buat ulang `ocr-service\.venv`.)*
 
 ---
 

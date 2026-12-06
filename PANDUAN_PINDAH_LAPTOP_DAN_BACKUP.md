@@ -19,10 +19,7 @@ Dokumen ini memandu operasional harian, pemilihan penyimpanan database, backup, 
 5. Jangan tutup jendela terminal `ArsipScan Launcher` selama aplikasi sedang digunakan. Ketika jendela ditutup, seluruh sesi HP otomatis diputus sehingga wajib scan QR ulang saat dinyalakan lagi.
 
 ### Membuat Ulang Shortcut Desktop (di Laptop Baru atau Jika Terhapus)
-Klik kanan file `buat-shortcut-desktop.ps1` di folder proyek → pilih **Run with PowerShell**, atau jalankan lewat PowerShell di folder proyek:
-```powershell
-powershell -ExecutionPolicy Bypass -File .\buat-shortcut-desktop.ps1
-```
+Cukup **klik ganda** file `buat-shortcut-desktop.bat` di folder proyek (tidak perlu buka VS Code atau terminal).
 
 ---
 
@@ -75,7 +72,7 @@ File backup otomatis tersimpan di folder `backups\` dengan stempel waktu **WIB**
    php artisan arsip:backup
    ```
    *(Jika laptop lama sudah pakai mode SQLite, cukup jalankan `php artisan arsip:backup`.)*
-2. Salin **seluruh folder `arsip`** ke Flashdisk / SSD Eksternal (termasuk subfolder `Arsip.Scn`, `ocr-service`, `sql`, `bin`, `backups`, `start.bat`, `start-tunnel.ps1`, dan `buat-shortcut-desktop.ps1`).
+2. Salin **seluruh folder `arsip`** ke Flashdisk / SSD Eksternal (termasuk subfolder `Arsip.Scn`, `ocr-service`, `sql`, `bin`, `backups`, `start.bat`, `start-tunnel.ps1`, dan `buat-shortcut-desktop.bat`).
    - *Catatan:* Folder `ocr-service\.venv` boleh **tidak ikut disalin** (cukup buat ulang di laptop baru agar path Python sesuai).
 
 ### Tahap 2: Prasyarat di Laptop Baru (Windows)
@@ -113,10 +110,7 @@ Install perangkat lunak berikut di laptop baru:
         php artisan arsip:switch-db mysql
         ```
 4. **Buat Shortcut 1-Klik di Layar Beranda Laptop Baru:**
-   ```powershell
-   cd D:\arsip
-   powershell -ExecutionPolicy Bypass -File .\buat-shortcut-desktop.ps1
-   ```
+   Cukup **klik ganda** file `buat-shortcut-desktop.bat` di folder `D:\arsip`.
 5. Klik dua kali ikon **`ArsipScan`** di Desktop laptop baru → Dashboard Admin terbuka otomatis → login dengan akun Admin Anda → buat QR baru untuk menghubungkan ulang HP scanner petugas!
 
 ---

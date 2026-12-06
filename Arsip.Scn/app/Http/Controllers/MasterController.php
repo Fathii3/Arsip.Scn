@@ -190,6 +190,46 @@ class MasterController extends Controller
         ], 201);
     }
 
+    public function updateFieldPreset(Request $request, int $id): JsonResponse
+    {
+        $preset = DB::table('master_field_preset')->where('id', $id)->first();
+        if (! $preset) {
+            return response()->json(['ok' => false, 'message' => 'Kolom filter tidak ditemukan.', 'code' => 'NOT_FOUND'], 404);
+        }
+
+        $data = $request->validate([
+            'label_field' => ['required', 'string', 'min:2', 'max:150'],
+            'tipe_data' => ['required', Rule::in(ArsipEnums::FIELD_TYPES)],
+            'kata_kunci_label' => ['nullable', 'string', 'max:150'],
+            'regex_pattern' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $payload = [
+            'label_field' => trim($data['label_field']),
+            'tipe_data' => $data['tipe_data'],
+            'kata_kunci_label' => isset($data['kata_kunci_label']) && trim($data['kata_kunci_label']) !== ''
+                ? trim($data['kata_kunci_label'])
+                : trim($data['label_field']),
+            'regex_pattern' => isset($data['regex_pattern']) && trim($data['regex_pattern']) !== ''
+                ? trim($data['regex_pattern'])
+                : null,
+        ];
+
+        DB::transaction(function () use ($id, $preset, $payload): void {
+            DB::table('master_field_preset')->where('id', $id)->update($payload);
+            // ikut samakan label, tipe, & kata kunci pada dokumen yang memakai kolom preset ini
+            DB::table('template_field_berkas')
+                ->where('nama_field', $preset->nama_field)
+                ->update($payload);
+        });
+
+        return response()->json([
+            'ok' => true,
+            'preset' => DB::table('master_field_preset')->where('id', $id)->first(),
+            'message' => 'Template kolom berhasil diperbarui.',
+        ]);
+    }
+
     public function deleteFieldPreset(int $id): JsonResponse
     {
         $preset = DB::table('master_field_preset')->where('id', $id)->first();

@@ -112,7 +112,7 @@ export function bindModalDismiss(onCloseById = {}) {
 }
 
 export function formatRupiah(raw) {
-  const digits = String(raw ?? '').replace(/\D+/g, '');
+  const digits = String(raw ?? '').replace(/\D+/g, '').replace(/^0+(?=\d)/, '');
   if (!digits) return '';
   return 'Rp ' + digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
@@ -280,10 +280,44 @@ export function bindTypedInputs(container) {
     } else if (t === 'CURRENCY') {
       const hint = ensureHintEl(inp);
       const sync = () => {
-        const formatted = formatRupiah(inp.value);
-        if (inp.value !== formatted) inp.value = formatted;
-        hint.textContent = terbilangRupiah(formatted);
+        const raw = inp.value;
+        const pos = inp.selectionStart;
+        const digitsBefore = typeof pos === 'number'
+          ? raw.slice(0, pos).replace(/\D+/g, '').length
+          : null;
+        const formatted = formatRupiah(raw);
+        if (raw !== formatted) {
+          inp.value = formatted;
+          if (digitsBefore !== null && document.activeElement === inp) {
+            // jaga posisi kursor tetap sesuai jumlah digit meski titik ribuan berubah
+            let seen = 0;
+            let nextPos = formatted.length;
+            for (let i = 0; i < formatted.length; i++) {
+              if (/\d/.test(formatted[i])) seen++;
+              if (seen >= digitsBefore && digitsBefore > 0) {
+                nextPos = i + 1;
+                break;
+              }
+            }
+            if (digitsBefore === 0 && formatted) nextPos = 3;
+            inp.setSelectionRange(nextPos, nextPos);
+          }
+        }
+        hint.textContent = terbilangRupiah(formatted) || 'Otomatis pakai titik ribuan (contoh: Rp 20.000)';
       };
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && inp.selectionStart === inp.selectionEnd && inp.selectionStart > 0) {
+          if (inp.value[inp.selectionStart - 1] === '.') {
+            e.preventDefault();
+            const cut = inp.selectionStart - 2;
+            if (cut >= 0) {
+              inp.value = inp.value.slice(0, cut) + inp.value.slice(inp.selectionStart);
+              inp.setSelectionRange(cut, cut);
+              sync();
+            }
+          }
+        }
+      });
       inp.addEventListener('input', sync);
       inp.addEventListener('arsip-sync-hint', sync);
       sync();

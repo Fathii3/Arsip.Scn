@@ -1,4 +1,4 @@
-import { apiRequest } from './api.js';
+import { apiRequest, downloadAdminFile } from './api.js';
 import { toast, refreshIcons } from './ui.js';
 
 // modul ganti penyimpanan (mysql / sqlite), import .sql, & backup
@@ -11,6 +11,8 @@ export function createStorageModule({ onStorageChanged }) {
         : info.detail;
       document.getElementById('storage-mysql-meta').textContent = fmt(res.mysql, res.mysql_database);
       document.getElementById('storage-sqlite-meta').textContent = fmt(res.sqlite, res.sqlite_file);
+      const pathEl = document.getElementById('storage-sqlite-path');
+      if (pathEl && res.sqlite_path) pathEl.textContent = res.sqlite_path;
 
       document.querySelectorAll('input[name="storage_driver"]').forEach((r) => {
         r.checked = r.value === res.active_driver;
@@ -96,6 +98,19 @@ export function createStorageModule({ onStorageChanged }) {
       try {
         const res = await apiRequest('/api/admin/storage/backup', { method: 'POST' });
         toast(res.message);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('btn-storage-export-sql').addEventListener('click', async () => {
+      const btn = document.getElementById('btn-storage-export-sql');
+      btn.disabled = true;
+      try {
+        const filename = await downloadAdminFile('/api/admin/storage/export-mysql-sql', 'arsip_untuk_xampp.sql');
+        if (filename) toast(`File ${filename} berhasil diunduh.`);
       } catch (err) {
         toast(err.message, 'error');
       } finally {

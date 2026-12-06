@@ -68,10 +68,6 @@
           <i data-lucide="refresh-cw"></i>
           <span>Segarkan</span>
         </button>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-open-qr">
-          <i data-lucide="qr-code"></i>
-          <span>Tambah HP (QR)</span>
-        </button>
       </div>
     </header>
 
@@ -189,9 +185,6 @@
             <select class="select filter-select--sm" id="search-lemari" aria-label="Filter lemari"><option value="">Semua Lemari</option></select>
             <button type="submit" class="btn btn-primary btn-sm">
               <i data-lucide="search"></i><span>Cari</span>
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-new-arsip">
-              <i data-lucide="plus"></i><span>Tambah Arsip</span>
             </button>
           </form>
         </div>

@@ -27,7 +27,7 @@ arsip/
 ├── planUI.md                    # Design system & wireframe khas BYOND by BSI
 ├── erd_sistem_arsip.md          # Diagram ERD Mermaid & referensi skema
 ├── start.bat                    # Script 1-klik jalankan Laravel + Mini OCR Python (+ buka browser)
-├── buat-shortcut-desktop.ps1    # Pembuat shortcut layar beranda (Desktop) dengan ikon ArsipScan
+├── buat-shortcut-desktop.bat    # Pembuat shortcut Desktop 1-klik (tinggal klik ganda)
 ├── PANDUAN_PINDAH_LAPTOP_DAN_BACKUP.md # Panduan backup, pindah laptop, & switch MySQL/SQLite
 ├── sql/
 │   ├── schema.sql               # DDL tabel inti MySQL & PK/FK (sinkron dengan databases.md)

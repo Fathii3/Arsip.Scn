@@ -61,19 +61,37 @@ export function createArsipModule(state, { onSummaryChanged, onArsipChanged }) {
     ).join('');
 
     const cat = state.jenisBerkas.find((c) => Number(c.id) === Number(item.jenis_berkas_id));
-    const fieldMeta = new Map((cat?.fields || []).map((f) => [f.nama_field, f]));
-    const dynInputs = Object.entries(item.data_field_json || {}).map(([k, v]) => {
-      const meta = fieldMeta.get(k);
-      const tipe = meta?.tipe_data || 'TEXT';
-      const label = meta?.label_field || k;
-      const { value, attrs } = typedInputAttrs(tipe, v);
+    const hasTemplate = Boolean(cat && cat.fields.length);
+    const dataMap = item.data_field_json || {};
+    const renderedKeys = new Set();
+    const fieldItems = hasTemplate
+      ? cat.fields.map((f) => {
+          renderedKeys.add(f.nama_field);
+          return { key: f.nama_field, label: f.label_field, tipe: f.tipe_data || 'TEXT', val: dataMap[f.nama_field] ?? '' };
+        })
+      : [];
+    Object.entries(dataMap).forEach(([k, v]) => {
+      if (!renderedKeys.has(k)) fieldItems.push({ key: k, label: k, tipe: 'TEXT', val: v });
+    });
+
+    const dynInputs = fieldItems.map(({ key, label, tipe, val }) => {
+      const { value, attrs } = typedInputAttrs(tipe, val);
       return `
         <div class="field-group">
           <label class="field-label">${escapeHtml(label)} <span class="field-type-tag">(${escapeHtml(fieldTypeLabel(tipe))})</span></label>
-          <input class="input tabular" ${attrs} data-dyn-key="${escapeHtml(k)}" value="${escapeHtml(value)}">
+          <input class="input tabular" ${attrs} data-dyn-key="${escapeHtml(key)}" value="${escapeHtml(value)}">
         </div>
       `;
     }).join('');
+
+    const genericMetaHtml = hasTemplate ? '' : `
+      <div class="form-grid-2">
+        <div class="field-group"><label class="field-label">Nomor Dokumen</label><input class="input tabular" name="nomor_dokumen" value="${escapeHtml(item.nomor_dokumen || '')}"></div>
+        <div class="field-group"><label class="field-label">Nama Nasabah / Pihak</label><input class="input" name="nama_nasabah_pihak" value="${escapeHtml(item.nama_nasabah_pihak || '')}"></div>
+        <div class="field-group"><label class="field-label">Nomor CIF</label><input class="input tabular" name="nomor_cif" type="text" inputmode="numeric" pattern="[0-9]*" data-field-type="NUMBER" value="${escapeHtml(item.nomor_cif || '')}"></div>
+        <div class="field-group"><label class="field-label">Nomor Rekening</label><input class="input tabular" name="nomor_rekening" type="text" inputmode="numeric" pattern="[0-9]*" data-field-type="NUMBER" value="${escapeHtml(item.nomor_rekening || '')}"></div>
+      </div>
+    `;
 
     detail.innerHTML = `
       <div class="section-head mb-md">
@@ -95,12 +113,7 @@ export function createArsipModule(state, { onSummaryChanged, onArsipChanged }) {
           <label class="field-label">Lokasi Fisik (Lemari › Rak › Boks)</label>
           <select class="select" name="boks_id">${boksOpts}</select>
         </div>
-        <div class="form-grid-2">
-          <div class="field-group"><label class="field-label">Nomor Dokumen</label><input class="input tabular" name="nomor_dokumen" value="${escapeHtml(item.nomor_dokumen || '')}"></div>
-          <div class="field-group"><label class="field-label">Nama Nasabah / Pihak</label><input class="input" name="nama_nasabah_pihak" value="${escapeHtml(item.nama_nasabah_pihak || '')}"></div>
-          <div class="field-group"><label class="field-label">Nomor CIF</label><input class="input tabular" name="nomor_cif" type="text" inputmode="numeric" pattern="[0-9]*" data-field-type="NUMBER" value="${escapeHtml(item.nomor_cif || '')}"></div>
-          <div class="field-group"><label class="field-label">Nomor Rekening</label><input class="input tabular" name="nomor_rekening" type="text" inputmode="numeric" pattern="[0-9]*" data-field-type="NUMBER" value="${escapeHtml(item.nomor_rekening || '')}"></div>
-        </div>
+        ${genericMetaHtml}
 
         ${dynInputs ? `<div class="section-divider"><div class="field-label mb-sm">Kolom Isian Dokumen</div><div class="form-grid-2">${dynInputs}</div></div>` : ''}
 
@@ -130,16 +143,19 @@ export function createArsipModule(state, { onSummaryChanged, onArsipChanged }) {
       const f = detail.querySelector('#form-verify-edit');
       const dyn = {};
       f.querySelectorAll('[data-dyn-key]').forEach((inp) => { dyn[inp.dataset.dynKey] = inp.value.trim(); });
-      return {
+      const body = {
         judul_dokumen: f.judul_dokumen.value.trim(),
         boks_id: Number(f.boks_id.value),
-        nomor_dokumen: f.nomor_dokumen.value.trim() || null,
-        nama_nasabah_pihak: f.nama_nasabah_pihak.value.trim() || null,
-        nomor_cif: f.nomor_cif.value.trim() || null,
-        nomor_rekening: f.nomor_rekening.value.trim() || null,
         catatan_verifikasi: f.catatan_verifikasi.value.trim() || null,
         data_field_json: dyn,
       };
+      if (!hasTemplate) {
+        body.nomor_dokumen = f.nomor_dokumen.value.trim() || null;
+        body.nama_nasabah_pihak = f.nama_nasabah_pihak.value.trim() || null;
+        body.nomor_cif = f.nomor_cif.value.trim() || null;
+        body.nomor_rekening = f.nomor_rekening.value.trim() || null;
+      }
+      return body;
     };
 
     detail.querySelector('#form-verify-edit').addEventListener('submit', async (e) => {
@@ -279,17 +295,25 @@ export function createArsipModule(state, { onSummaryChanged, onArsipChanged }) {
 
   function renderCrudDynamicFields(jenisId, existingValues = {}) {
     const cat = state.jenisBerkas.find((c) => Number(c.id) === Number(jenisId));
+    const hasTemplate = Boolean(cat && cat.fields.length);
     const dynWrap = document.getElementById('crud-dynamic-fields');
     document.getElementById('crud-extra-fields').innerHTML = '';
 
+    // kalau dokumen punya template kolom, sembunyikan 5 input generik & tampilkan persis kolom pilihan dokumen
+    document.getElementById('crud-generic-meta-wrap').classList.toggle('hidden', hasTemplate);
+    document.getElementById('btn-crud-add-field').classList.toggle('hidden', hasTemplate);
+    document.getElementById('crud-dynamic-heading').textContent = hasTemplate
+      ? `Kolom Isian Dokumen (${cat.fields.length} kolom)`
+      : 'Kolom Tambahan Custom';
+
     const templateKeys = new Set();
-    if (cat && cat.fields.length) {
+    if (hasTemplate) {
       dynWrap.innerHTML = cat.fields.map((f) => {
         templateKeys.add(f.nama_field);
         const { value, attrs } = typedInputAttrs(f.tipe_data, existingValues[f.nama_field] ?? '');
         return `
           <div class="field-group">
-            <label class="field-label">${escapeHtml(f.label_field)} <span class="field-type-tag">(${escapeHtml(fieldTypeLabel(f.tipe_data))})</span></label>
+            <label class="field-label">${escapeHtml(f.label_field)} <span class="field-type-tag">(${escapeHtml(fieldTypeLabel(f.tipe_data))})</span> ${f.is_required ? '*' : ''}</label>
             <input class="input tabular" ${attrs} data-crud-dyn="${escapeHtml(f.nama_field)}" value="${escapeHtml(value)}" ${f.is_required ? 'required' : ''}>
           </div>
         `;
@@ -353,9 +377,12 @@ export function createArsipModule(state, { onSummaryChanged, onArsipChanged }) {
   }
 
   function openCreateModal(presetCatId = null) {
+    const presetCat = presetCatId ? state.jenisBerkas.find((c) => Number(c.id) === Number(presetCatId)) : null;
     document.getElementById('crud-arsip-id').value = '';
-    document.getElementById('arsip-crud-title').textContent = 'Tambah Arsip Baru (Langsung APPROVED)';
-    document.getElementById('crud-create-cat-wrap').classList.remove('hidden');
+    document.getElementById('arsip-crud-title').textContent = presetCat
+      ? `Tambah Arsip - ${presetCat.nama_berkas}`
+      : 'Tambah Arsip Baru (Langsung APPROVED)';
+    document.getElementById('crud-create-cat-wrap').classList.toggle('hidden', Boolean(presetCat));
     document.getElementById('crud-ocr-details').classList.add('hidden');
     document.getElementById('form-arsip-crud').reset();
     fillCrudLocationSelect(state.lokasi.boks[0]?.id || null);
@@ -395,7 +422,6 @@ export function createArsipModule(state, { onSummaryChanged, onArsipChanged }) {
     document.getElementById('verif-filter-bagian').addEventListener('change', loadPending);
     document.getElementById('verif-filter-kategori').addEventListener('change', loadPending);
     document.getElementById('search-form').addEventListener('submit', (e) => { e.preventDefault(); runSearch(); });
-    document.getElementById('btn-new-arsip').addEventListener('click', () => openCreateModal(null));
     document.getElementById('btn-crud-add-field').addEventListener('click', () => addCrudExtraRow());
 
     document.getElementById('form-arsip-crud').addEventListener('submit', async (e) => {
@@ -409,24 +435,27 @@ export function createArsipModule(state, { onSummaryChanged, onArsipChanged }) {
         if (k) dyn[k] = v;
       });
 
-      const rawTanggal = document.getElementById('crud-tanggal').value.trim();
-      const isoTanggal = rawTanggal ? dateSlashToIso(rawTanggal) : null;
-      if (rawTanggal && !isoTanggal) {
-        toast('Format Tanggal Dokumen tidak valid. Ketik DD/MM/YYYY atau pilih dari kalender.', 'error');
-        return;
-      }
-
+      const isTemplateMode = document.getElementById('crud-generic-meta-wrap').classList.contains('hidden');
       const payload = {
         judul_dokumen: document.getElementById('crud-judul').value.trim(),
         boks_id: Number(document.getElementById('crud-boks').value),
-        nomor_dokumen: document.getElementById('crud-nomor-dok').value.trim() || null,
-        nama_nasabah_pihak: document.getElementById('crud-nama').value.trim() || null,
-        nomor_cif: document.getElementById('crud-cif').value.trim() || null,
-        nomor_rekening: document.getElementById('crud-rekening').value.trim() || null,
-        tanggal_dokumen: isoTanggal,
         catatan_verifikasi: document.getElementById('crud-catatan').value.trim() || null,
         data_field_json: dyn,
       };
+
+      if (!isTemplateMode) {
+        const rawTanggal = document.getElementById('crud-tanggal').value.trim();
+        const isoTanggal = rawTanggal ? dateSlashToIso(rawTanggal) : null;
+        if (rawTanggal && !isoTanggal) {
+          toast('Format Tanggal Dokumen tidak valid. Ketik DD/MM/YYYY atau pilih dari kalender.', 'error');
+          return;
+        }
+        payload.nomor_dokumen = document.getElementById('crud-nomor-dok').value.trim() || null;
+        payload.nama_nasabah_pihak = document.getElementById('crud-nama').value.trim() || null;
+        payload.nomor_cif = document.getElementById('crud-cif').value.trim() || null;
+        payload.nomor_rekening = document.getElementById('crud-rekening').value.trim() || null;
+        payload.tanggal_dokumen = isoTanggal;
+      }
 
       try {
         if (editId) {

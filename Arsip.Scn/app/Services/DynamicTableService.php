@@ -135,22 +135,9 @@ class DynamicTableService
         $this->assertValidTableName($tableName);
         $conn = DB::connection($connection);
 
-        $dynamicCols = [];
-        $seen = [];
-        foreach ($fields as $field) {
-            $col = $this->sanitizeFieldName((string) $field['nama_field']);
-            if (isset($seen[$col])) {
-                continue;
-            }
-            $seen[$col] = true;
-            $sqlType = $this->columnSqlType($field['tipe_data'] ?? 'TEXT');
-            $dynamicCols[] = "    `{$col}` {$sqlType} NULL";
-        }
-
-        $colsBlock = $dynamicCols ? implode(",\n", $dynamicCols).",\n" : '';
-        $fkSuffix = substr(md5($tableName), 0, 10);
-
         if ($conn->getDriverName() === 'sqlite') {
+            $colsBlock = $this->buildDynamicColumnsSql($fields);
+            $fkSuffix = substr(md5($tableName), 0, 10);
             $ddl = <<<SQL
 CREATE TABLE IF NOT EXISTS `{$tableName}` (
     `id` INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -172,8 +159,23 @@ SQL;
             return;
         }
 
-        $ddl = <<<SQL
-CREATE TABLE IF NOT EXISTS `{$tableName}` (
+        $conn->statement($this->buildMysqlCreateTableSql($tableName, $fields, true));
+    }
+
+    /**
+     * Rakit DDL MySQL untuk tabel kategori arsip_cat_<slug> (dipakai createCategoryTable & export .sql).
+     *
+     * @param array<int, array{nama_field: string, tipe_data?: string}> $fields
+     */
+    public function buildMysqlCreateTableSql(string $tableName, array $fields, bool $ifNotExists = true): string
+    {
+        $this->assertValidTableName($tableName);
+        $colsBlock = $this->buildDynamicColumnsSql($fields);
+        $fkSuffix = substr(md5($tableName), 0, 10);
+        $clause = $ifNotExists ? 'CREATE TABLE IF NOT EXISTS' : 'CREATE TABLE';
+
+        return <<<SQL
+{$clause} `{$tableName}` (
     `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     `arsip_id` BIGINT UNSIGNED NOT NULL UNIQUE,
     `perangkat_id` BIGINT UNSIGNED NULL,
@@ -192,8 +194,24 @@ CREATE TABLE IF NOT EXISTS `{$tableName}` (
         ON UPDATE CASCADE ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 SQL;
+    }
 
-        $conn->statement($ddl);
+    /** @param array<int, array{nama_field: string, tipe_data?: string}> $fields */
+    private function buildDynamicColumnsSql(array $fields): string
+    {
+        $dynamicCols = [];
+        $seen = [];
+        foreach ($fields as $field) {
+            $col = $this->sanitizeFieldName((string) $field['nama_field']);
+            if (isset($seen[$col])) {
+                continue;
+            }
+            $seen[$col] = true;
+            $sqlType = $this->columnSqlType($field['tipe_data'] ?? 'TEXT');
+            $dynamicCols[] = "    `{$col}` {$sqlType} NULL";
+        }
+
+        return $dynamicCols ? implode(",\n", $dynamicCols).",\n" : '';
     }
 
     /**

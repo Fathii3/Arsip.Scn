@@ -316,30 +316,93 @@ async function submitArsip() {
   }
 }
 
-async function init() {
-  if (!localStorage.getItem(DEVICE_TOKEN_KEY)) {
-    window.location.replace('/scanner/pairing');
-    return;
+let masterController = null;
+
+async function loadMasterData({ manual = false } = {}) {
+  if (masterController) {
+    if (!manual) return false;
+    masterController.abort();
+  }
+  const ctrl = new AbortController();
+  masterController = ctrl;
+
+  const refreshBtn = document.getElementById('btn-refresh-scanner');
+  const recheckBtn = document.getElementById('btn-recheck-blocked');
+  refreshBtn?.classList.add('is-spinning');
+  recheckBtn?.classList.add('is-spinning');
+
+  if (!state.bagian.length) {
+    document.getElementById('bagian-grid').innerHTML =
+      '<div class="tile-skeleton"><div class="shimmer"></div></div><div class="tile-skeleton"><div class="shimmer"></div></div>';
   }
 
   try {
-    const res = await apiRequest('/api/scanner/master-data', { mode: 'scanner' });
+    const res = await apiRequest('/api/scanner/master-data', {
+      mode: 'scanner',
+      timeoutMs: 12000,
+      signal: ctrl.signal,
+    });
     state.device = res.device;
     state.lokasi = res.lokasi;
     state.bagian = res.bagian;
     state.jenisBerkas = res.jenis_berkas;
 
     document.getElementById('scanner-device-label').textContent = res.device.nama_perangkat;
-    if (!state.selectedBoksId && state.lokasi.boks.length) {
-      state.selectedBoksId = Number(state.lokasi.boks[0].id);
-      localStorage.setItem(LOC_KEY, String(state.selectedBoksId));
+    const badge = document.getElementById('scanner-conn-badge');
+    badge.className = 'badge badge-connected';
+    badge.innerHTML = '<span class="status-dot"></span>Terhubung';
+
+    // pulihkan layar setup kalau sebelumnya sempat di layar blocked
+    if (!document.getElementById('screen-blocked').classList.contains('hidden')) {
+      document.getElementById('screen-blocked').classList.add('hidden');
+      document.getElementById('screen-setup').classList.remove('hidden');
     }
+
+    if (!state.lokasi.boks.some((b) => Number(b.id) === Number(state.selectedBoksId))) {
+      state.selectedBoksId = state.lokasi.boks[0] ? Number(state.lokasi.boks[0].id) : null;
+      if (state.selectedBoksId) localStorage.setItem(LOC_KEY, String(state.selectedBoksId));
+    }
+    if (!state.bagian.some((b) => b.id === state.selectedBagianId)) {
+      state.selectedBagianId = null;
+      state.selectedJenisId = null;
+    } else if (!state.jenisBerkas.some((c) => c.id === state.selectedJenisId)) {
+      state.selectedJenisId = null;
+    }
+
     renderActiveLocation();
     renderBagianAndKategori();
+    if (manual) toast('Data scanner diperbarui.');
+    return true;
   } catch (err) {
-    showBlocked(err.message || 'Perangkat belum terhubung.');
+    if (err.code === 'ABORTED') return false;
+    if (err.status === 401 || err.status === 403 || !state.device) {
+      showBlocked(err.message || 'Perangkat belum terhubung.');
+    } else {
+      toast(err.message || 'Gagal menyegarkan data scanner.', 'error');
+    }
+    return false;
+  } finally {
+    if (masterController === ctrl) {
+      masterController = null;
+      refreshBtn?.classList.remove('is-spinning');
+      recheckBtn?.classList.remove('is-spinning');
+    }
+  }
+}
+
+async function init() {
+  if (!localStorage.getItem(DEVICE_TOKEN_KEY)) {
+    window.location.replace('/scanner/pairing');
     return;
   }
+
+  document.getElementById('btn-refresh-scanner').addEventListener('click', () => loadMasterData({ manual: true }));
+  document.getElementById('btn-recheck-blocked').addEventListener('click', () => loadMasterData({ manual: true }));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && (!state.device || !document.getElementById('screen-blocked').classList.contains('hidden'))) {
+      loadMasterData();
+    }
+  });
 
   document.getElementById('btn-open-location').addEventListener('click', () => {
     renderLocationSheet();
@@ -415,6 +478,7 @@ async function init() {
   });
 
   refreshIcons();
+  await loadMasterData();
 }
 
 window.addEventListener('DOMContentLoaded', init);

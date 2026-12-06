@@ -9,6 +9,8 @@ from app import (
     OCR_INTERNAL_KEY,
     OcrExtractRequest,
     TemplateFieldSpec,
+    _clean_by_type,
+    normalize_iso_date,
     run_ocr,
 )
 
@@ -58,6 +60,12 @@ def main() -> None:
     assert "Budi" in res["fields"]["nama_nasabah"], f"Nama meleset: {res}"
     assert "2.500.000" in res["fields"]["nominal"], f"Nominal meleset: {res}"
     assert res["summary"]["tanggal_dokumen"] == "2026-04-12", f"Tanggal meleset: {res}"
+    assert _clean_by_type("Rp 2,500,000", "CURRENCY") == "Rp 2.500.000"
+    assert _clean_by_type("Rp 2,500,000.00", "CURRENCY") == "Rp 2.500.000"
+    assert _clean_by_type("Rp 2.500.000,00", "CURRENCY") == "Rp 2.500.000"
+    assert _clean_by_type("Rp 2.500.000,-", "CURRENCY") == "Rp 2.500.000"
+    assert normalize_iso_date("31/02/2026") is None
+    assert normalize_iso_date("29/02/2028") == "2028-02-29"
     print("OCR_SELFCHECK_OK:", res["fields"], "SUMMARY:", res["summary"])
 
 

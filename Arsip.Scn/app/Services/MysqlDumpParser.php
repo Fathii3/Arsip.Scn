@@ -34,12 +34,7 @@ class MysqlDumpParser
                 if (! $isCore && ! $isDyn) {
                     continue;
                 }
-                $cols = [];
-                foreach (preg_split('/\r?\n/', $cm[2]) ?: [] as $line) {
-                    if (preg_match('/^\s*`([a-zA-Z0-9_]+)`\s+/', $line, $lm)) {
-                        $cols[] = $lm[1];
-                    }
-                }
+                $cols = $this->extractCreateTableColumns($cm[2]);
                 if ($cols !== []) {
                     $tableCols[$tbl] = $cols;
                     if ($isDyn) {
@@ -79,6 +74,61 @@ class MysqlDumpParser
     public static function isDynamicCategoryTable(string $table): bool
     {
         return (bool) preg_match('/^arsip_cat_[a-z0-9_]{1,50}$/', $table);
+    }
+
+    /** @return list<string> */
+    private function extractCreateTableColumns(string $body): array
+    {
+        $cols = [];
+        foreach (preg_split('/\r?\n/', $body) ?: [] as $line) {
+            if (preg_match('/^\s*`([a-zA-Z0-9_]+)`\s+/', $line, $lm)) {
+                $cols[] = $lm[1];
+            }
+        }
+        if (count($cols) > 1) {
+            return $cols;
+        }
+
+        // fallback buat CREATE TABLE 1 baris (misal hasil mysqldump --compact)
+        $cols = [];
+        $depth = 0;
+        $inQuote = false;
+        $buf = '';
+        $len = strlen($body);
+        for ($i = 0; $i < $len; $i++) {
+            $ch = $body[$i];
+            if ($inQuote) {
+                $buf .= $ch;
+                if ($ch === '\\' && $i + 1 < $len) {
+                    $buf .= $body[++$i];
+                } elseif ($ch === "'") {
+                    $inQuote = false;
+                }
+                continue;
+            }
+            if ($ch === "'") {
+                $inQuote = true;
+                $buf .= $ch;
+            } elseif ($ch === '(') {
+                $depth++;
+                $buf .= $ch;
+            } elseif ($ch === ')') {
+                $depth = max(0, $depth - 1);
+                $buf .= $ch;
+            } elseif ($ch === ',' && $depth === 0) {
+                if (preg_match('/^\s*`([a-zA-Z0-9_]+)`\s+/', $buf, $lm)) {
+                    $cols[] = $lm[1];
+                }
+                $buf = '';
+            } else {
+                $buf .= $ch;
+            }
+        }
+        if (preg_match('/^\s*`([a-zA-Z0-9_]+)`\s+/', $buf, $lm)) {
+            $cols[] = $lm[1];
+        }
+
+        return $cols;
     }
 
     /** @return list<string> */

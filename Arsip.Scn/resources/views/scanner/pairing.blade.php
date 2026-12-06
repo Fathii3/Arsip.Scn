@@ -7,7 +7,7 @@
     <div class="header-top header-top--single">
       <div class="header-brand">
         <img src="/assets/img/logo-arsip.svg" alt="ArsipScan">
-        <div>
+        <div class="header-brand-text">
           <div class="header-brand-title">ArsipScan Mobile</div>
           <div class="header-device-name">Hubungkan Perangkat ke Laptop Admin</div>
         </div>
@@ -50,7 +50,12 @@
       <p>
         Buka Dashboard Admin di laptop lalu klik <strong>Setujui</strong> pada perangkat <strong id="waiting-dev-name"></strong>. Halaman akan terbuka otomatis.
       </p>
-      <span class="badge badge-waiting">Menunggu Persetujuan</span>
+      <div class="waiting-actions">
+        <span class="badge badge-waiting">Menunggu Persetujuan</span>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-pairing">
+          <i data-lucide="refresh-cw"></i><span>Cek Status Sekarang</span>
+        </button>
+      </div>
     </section>
 
     <!-- tampilan kalau ditolak/diblokir -->
@@ -104,6 +109,8 @@
   }
 
   let pollTimer = null;
+  let activePairingCode = '';
+  let statusController = null;
   const showState = (id) => {
     ['state-form', 'state-waiting', 'state-denied'].forEach((s) => {
       document.getElementById(s).classList.toggle('hidden', s !== id);
@@ -111,29 +118,64 @@
     refreshIcons();
   };
 
+  async function checkPairingStatus(code, { manual = false } = {}) {
+    if (!code) return;
+    if (statusController) {
+      if (!manual) return;
+      statusController.abort();
+    }
+    const ctrl = new AbortController();
+    statusController = ctrl;
+    const btn = document.getElementById('btn-refresh-pairing');
+    if (manual) btn?.classList.add('is-spinning');
+
+    try {
+      const res = await apiRequest(`/api/pairing/status/${encodeURIComponent(code)}`, {
+        mode: 'public',
+        timeoutMs: 8000,
+        signal: ctrl.signal,
+      });
+      if (res.status === 'CONNECTED' && res.auth_token) {
+        clearInterval(pollTimer);
+        localStorage.setItem(DEVICE_TOKEN_KEY, res.auth_token);
+        localStorage.setItem(DEVICE_INFO_KEY, JSON.stringify(res.device || {}));
+        toast('Perangkat disetujui. Membuka scanner...');
+        window.location.replace('/scanner');
+      } else if (['REJECTED', 'BLOCKED', 'DISCONNECTED', 'DELETED'].includes(res.status)) {
+        clearInterval(pollTimer);
+        document.getElementById('denied-reason').textContent = 'Akses perangkat tidak aktif atau ditolak Admin. Hubungi Admin untuk pairing ulang.';
+        showState('state-denied');
+      } else if (manual) {
+        toast('Masih menunggu persetujuan Admin di laptop.', 'warn');
+      }
+    } catch (err) {
+      if (err.code === 'ABORTED') return;
+      if (manual) toast(err.message || 'Gagal menghubungi server laptop.', 'error');
+    } finally {
+      if (statusController === ctrl) {
+        statusController = null;
+        btn?.classList.remove('is-spinning');
+      }
+    }
+  }
+
   async function startPolling(code) {
     clearInterval(pollTimer);
-    const check = async () => {
-      try {
-        const res = await apiRequest(`/api/pairing/status/${encodeURIComponent(code)}`, { mode: 'public' });
-        if (res.status === 'CONNECTED' && res.auth_token) {
-          clearInterval(pollTimer);
-          localStorage.setItem(DEVICE_TOKEN_KEY, res.auth_token);
-          localStorage.setItem(DEVICE_INFO_KEY, JSON.stringify(res.device || {}));
-          toast('Perangkat disetujui. Membuka scanner...');
-          window.location.replace('/scanner');
-        } else if (['REJECTED', 'BLOCKED', 'DISCONNECTED', 'DELETED'].includes(res.status)) {
-          clearInterval(pollTimer);
-          document.getElementById('denied-reason').textContent = 'Akses perangkat tidak aktif atau ditolak Admin. Hubungi Admin untuk pairing ulang.';
-          showState('state-denied');
-        }
-      } catch {
-        // lewatin aja kalau jaringan lagi putus sebentar waktu polling
-      }
-    };
-    await check();
-    pollTimer = setInterval(check, 2500);
+    activePairingCode = code;
+    await checkPairingStatus(code);
+    pollTimer = setInterval(() => checkPairingStatus(code), 2500);
   }
+
+  document.getElementById('btn-refresh-pairing').addEventListener('click', () => {
+    checkPairingStatus(activePairingCode, { manual: true });
+  });
+
+  // begitu balik dari lock screen / ganti aplikasi di iPhone atau Android, langsung cek lagi
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && activePairingCode && !document.getElementById('state-waiting').classList.contains('hidden')) {
+      checkPairingStatus(activePairingCode);
+    }
+  });
 
   document.getElementById('pairing-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -147,6 +189,7 @@
       await apiRequest('/api/pairing/request', {
         method: 'POST',
         mode: 'public',
+        timeoutMs: 12000,
         body: {
           code,
           nama_perangkat: nama,
@@ -165,6 +208,8 @@
 
   document.getElementById('btn-retry-pairing').addEventListener('click', () => {
     clearInterval(pollTimer);
+    activePairingCode = '';
+    statusController?.abort();
     localStorage.removeItem(DEVICE_TOKEN_KEY);
     document.getElementById('btn-submit-pairing').disabled = false;
     showState('state-form');

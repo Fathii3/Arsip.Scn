@@ -67,24 +67,29 @@
         <label class="field-label" for="crud-boks">Lokasi Fisik (Lemari › Rak › Boks) *</label>
         <select class="select" id="crud-boks" required></select>
       </div>
-      <div class="form-grid-2">
+
+      <div id="crud-generic-meta-wrap" class="form-grid-2">
         <div class="field-group"><label class="field-label" for="crud-nomor-dok">Nomor Dokumen</label><input class="input tabular" id="crud-nomor-dok"></div>
         <div class="field-group"><label class="field-label" for="crud-nama">Nama Nasabah / Pihak</label><input class="input" id="crud-nama"></div>
         <div class="field-group"><label class="field-label" for="crud-cif">Nomor CIF</label><input class="input tabular" id="crud-cif" type="text" inputmode="numeric" pattern="[0-9]*" data-field-type="NUMBER" placeholder="Hanya angka"></div>
         <div class="field-group"><label class="field-label" for="crud-rekening">Nomor Rekening</label><input class="input tabular" id="crud-rekening" type="text" inputmode="numeric" pattern="[0-9]*" data-field-type="NUMBER" placeholder="Hanya angka"></div>
         <div class="field-group"><label class="field-label" for="crud-tanggal">Tanggal Dokumen</label><input class="input tabular" id="crud-tanggal" type="text" inputmode="numeric" maxlength="10" data-field-type="DATE" placeholder="DD/MM/YYYY"></div>
-        <div class="field-group"><label class="field-label" for="crud-catatan">Catatan Admin</label><input class="input" id="crud-catatan" placeholder="Opsional..."></div>
       </div>
 
-      <div class="section-divider">
+      <div class="section-divider" id="crud-dynamic-section">
         <div class="section-head mb-sm">
-          <span class="field-label">Kolom Filter / Field Dinamis</span>
+          <span class="field-label" id="crud-dynamic-heading">Kolom Isian Dokumen</span>
           <button type="button" class="btn btn-outline btn-sm" id="btn-crud-add-field">
             <i data-lucide="plus"></i><span>Tambah Kolom</span>
           </button>
         </div>
         <div id="crud-dynamic-fields" class="form-grid-2"></div>
         <div id="crud-extra-fields" class="stack-sm mt-sm"></div>
+      </div>
+
+      <div class="field-group mt-md">
+        <label class="field-label" for="crud-catatan">Catatan Admin</label>
+        <input class="input" id="crud-catatan" placeholder="Opsional...">
       </div>
 
       <details id="crud-ocr-details" class="details-box hidden">
@@ -243,6 +248,10 @@
       </label>
     </div>
 
+    <div class="text-muted mt-sm">
+      Lokasi file SQLite: <code class="code-chip" id="storage-sqlite-path">Arsip.Scn\database\arsip_local.sqlite</code>
+    </div>
+
     <label class="storage-check mt-md">
       <input type="checkbox" id="storage-sync-check" checked>
       <span>Salin seluruh data dari penyimpanan aktif sekarang ke penyimpanan tujuan sebelum pindah</span>
@@ -273,9 +282,14 @@
     </div>
 
     <div class="modal-footer modal-footer--split">
-      <button type="button" class="btn btn-outline btn-sm" id="btn-storage-backup">
-        <i data-lucide="download"></i><span>Backup Sekarang</span>
-      </button>
+      <div class="row row-wrap">
+        <button type="button" class="btn btn-outline btn-sm" id="btn-storage-backup">
+          <i data-lucide="archive"></i><span>Backup Sekarang</span>
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-storage-export-sql">
+          <i data-lucide="download"></i><span>Export .sql (XAMPP)</span>
+        </button>
+      </div>
       <button type="button" class="btn btn-outline btn-sm" data-close-modal="modal-storage">Tutup</button>
     </div>
   </div>

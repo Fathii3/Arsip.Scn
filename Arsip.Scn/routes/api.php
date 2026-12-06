@@ -20,6 +20,7 @@ Route::middleware(['local.only', 'web'])->prefix('admin')->group(function () {
         Route::get('/storage', [StorageController::class, 'status']);
         Route::post('/storage/switch', [StorageController::class, 'switchDriver']);
         Route::post('/storage/import-sql', [StorageController::class, 'importSqlToSqlite']);
+        Route::get('/storage/export-mysql-sql', [StorageController::class, 'exportMysqlSql']);
         Route::post('/storage/backup', [StorageController::class, 'backup']);
 
         // qr pairing & kontrol perangkat hp
@@ -39,6 +40,7 @@ Route::middleware(['local.only', 'web'])->prefix('admin')->group(function () {
 
         Route::get('/master/field-presets', [MasterController::class, 'listFieldPresets']);
         Route::post('/master/field-presets', [MasterController::class, 'storeFieldPreset']);
+        Route::put('/master/field-presets/{id}', [MasterController::class, 'updateFieldPreset']);
         Route::delete('/master/field-presets/{id}', [MasterController::class, 'deleteFieldPreset']);
 
         Route::get('/master/bagian', [MasterController::class, 'listBagian']);

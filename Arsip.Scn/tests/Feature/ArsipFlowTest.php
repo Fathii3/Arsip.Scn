@@ -177,15 +177,34 @@ class ArsipFlowTest extends TestCase
         $this->assertSame(0, (int) $summaryMap['tanggal_uji']);
         $this->assertSame(0, (int) $summaryMap['no_referensi_uji']);
 
-        // preset yang masih dipakai gak boleh dihapus (409)
+        // preset yang masih dipakai gak boleh dihapus (409), tapi bisa diedit & tersinkron ke template dokumen
         $this->deleteJson("/api/admin/master/field-presets/{$p1}")
             ->assertStatus(409)
             ->assertJsonPath('code', 'IN_USE');
 
-        // cek endpoint status penyimpanan mysql/sqlite
+        $this->putJson("/api/admin/master/field-presets/{$p1}", [
+            'label_field' => 'Nomor Rekening Uji',
+            'tipe_data' => 'NUMBER',
+            'kata_kunci_label' => 'No. Rek|Rekening',
+        ])->assertOk()->assertJsonPath('preset.label_field', 'Nomor Rekening Uji');
+        $this->assertSame(
+            'Nomor Rekening Uji',
+            DB::table('template_field_berkas')
+                ->where('jenis_berkas_id', $this->createdJenisId)
+                ->where('nama_field', 'no_rekening_uji')
+                ->value('label_field')
+        );
+
+        // cek endpoint status penyimpanan mysql/sqlite & export .sql siap XAMPP
         $this->getJson('/api/admin/storage')
             ->assertOk()
-            ->assertJsonPath('ok', true);
+            ->assertJsonPath('ok', true)
+            ->assertJsonStructure(['sqlite_path']);
+
+        $exportRes = $this->get('/api/admin/storage/export-mysql-sql')->assertOk();
+        $this->assertStringContainsString('SET FOREIGN_KEY_CHECKS = 0;', $exportRes->getContent());
+        $this->assertStringContainsString('INSERT INTO `admin`', $exportRes->getContent());
+        $this->assertStringContainsString("CREATE TABLE `{$tableName}`", $exportRes->getContent());
 
         // 6. tes qr pairing, approval, & kontrol hp
         $qrRes = $this->postJson('/api/admin/qr-pairing')->assertOk();

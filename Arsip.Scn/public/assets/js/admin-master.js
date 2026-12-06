@@ -1,5 +1,5 @@
-import { apiRequest } from './api.js';
-import { escapeHtml, toast, refreshIcons, formatTime, statusBadge, fieldTypeLabel } from './ui.js';
+import { apiRequest, downloadAdminFile } from './api.js';
+import { escapeHtml, toast, refreshIcons, formatTime, statusBadge, fieldTypeLabel, isoToDateSlash } from './ui.js';
 
 const PRESET_GROUPS = [
   { title: 'Identitas Nasabah', keys: ['no_cif', 'no_rekening', 'nik', 'nama_nasabah', 'no_hp', 'alamat'] },
@@ -143,9 +143,6 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
           <h3 class="section-title">Map Bagian Arsip</h3>
           <div class="text-meta">Pilih salah satu bagian untuk membuka atau menambahkan jenis dokumennya.</div>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-open-new-bagian">
-          <i data-lucide="folder-plus"></i><span>Tambah Bagian</span>
-        </button>
       </div>
       <div class="folder-grid">
         ${cards}
@@ -162,7 +159,6 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
       document.getElementById('modal-new-bagian').classList.remove('hidden');
       document.getElementById('nb-nama').focus();
     };
-    el.querySelector('#btn-open-new-bagian').addEventListener('click', openModal);
     el.querySelector('#card-add-bagian').addEventListener('click', openModal);
 
     el.querySelectorAll('[data-open-bagian]').forEach((card) => {
@@ -224,9 +220,6 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
           <span class="crumb-sep">›</span>
           <span>${escapeHtml(bag.nama_bagian)}</span>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-open-new-dok">
-          <i data-lucide="file-plus-2"></i><span>Buat Dokumen Baru</span>
-        </button>
       </div>
 
       <div class="folder-grid">
@@ -245,9 +238,7 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
       renderExplorer();
     });
 
-    const openDokModal = () => openNewDokumenModal(bag);
-    el.querySelector('#btn-open-new-dok').addEventListener('click', openDokModal);
-    el.querySelector('#card-add-dok').addEventListener('click', openDokModal);
+    el.querySelector('#card-add-dok').addEventListener('click', () => openNewDokumenModal(bag));
 
     el.querySelectorAll('[data-open-cat]').forEach((card) => {
       card.addEventListener('click', (e) => {
@@ -325,11 +316,14 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
     el.querySelector('#crumb-bagian').addEventListener('click', () => { nav.catId = null; renderExplorer(); });
     el.querySelector('#btn-lvl-fields').addEventListener('click', () => openEditFieldsModal(cat.id));
     el.querySelector('#btn-lvl-add-data').addEventListener('click', () => onOpenCreateArsip(cat.id));
-    el.querySelector('#btn-lvl-csv').addEventListener('click', () => {
+    el.querySelector('#btn-lvl-csv').addEventListener('click', async () => {
       const p = new URLSearchParams({ export: 'csv' });
       if (nav.status) p.set('status', nav.status);
       if (nav.q) p.set('q', nav.q);
-      window.location.href = `/api/admin/arsip/table/${cat.id}?${p}`;
+      try {
+        const filename = await downloadAdminFile(`/api/admin/arsip/table/${cat.id}?${p}`, `${cat.nama_tabel_fisik || 'arsip'}.csv`);
+        if (filename) toast(`File ${filename} berhasil diunduh.`);
+      } catch (err) { toast(err.message, 'error'); }
     });
 
     const applyFilter = () => {
@@ -360,7 +354,11 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
           <td class="tabular">#${row.arsip_id}</td>
           <td>${statusBadge(row.status)}</td>
           <td><strong>${escapeHtml(row.judul_dokumen)}</strong></td>
-          ${res.columns.map((c) => `<td class="tabular">${escapeHtml(row[c.nama_field] ?? '-')}</td>`).join('')}
+          ${res.columns.map((c) => {
+            const raw = row[c.nama_field];
+            const val = raw && String(c.tipe_data || '').toUpperCase() === 'DATE' ? isoToDateSlash(String(raw)) : (raw ?? '-');
+            return `<td class="tabular">${escapeHtml(val)}</td>`;
+          }).join('')}
           <td><span class="location-pill tabular">${escapeHtml(row.lokasi_fisik)}</span></td>
           <td class="tabular">${formatTime(row.scanned_at)}</td>
           <td class="nowrap">
@@ -381,6 +379,7 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
       onBindArsipRowActions(outEl);
     } catch (err) {
       toast(err.message, 'error');
+      outEl.innerHTML = `<div class="card empty-state"><p>Gagal memuat tabel: ${escapeHtml(err.message || 'Coba lagi.')}</p></div>`;
     }
   }
 
@@ -493,16 +492,20 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
         <td><strong>${escapeHtml(p.label_field)}</strong><br><span class="code-chip">${escapeHtml(p.nama_field)}</span></td>
         <td><span class="badge badge-tosca">${escapeHtml(fieldTypeLabel(p.tipe_data))}</span></td>
         <td>${escapeHtml(p.kata_kunci_label || '-')}</td>
-        <td><button class="btn btn-danger btn-sm" data-del-preset="${p.id}">Hapus</button></td>
+        <td class="nowrap">
+          <button type="button" class="btn btn-outline btn-sm" data-edit-preset="${p.id}">Edit</button>
+          <button type="button" class="btn btn-danger btn-sm" data-del-preset="${p.id}">Hapus</button>
+        </td>
       </tr>
     `).join('');
 
     el.innerHTML = `
       <div class="builder-grid">
         <div class="card">
-          <h3 class="section-title mb-sm">Tambah Template Kolom Baru</h3>
-          <p class="text-meta mb-md">Kolom yang ditambahkan di sini otomatis muncul sebagai pilihan ceklis saat membuat dokumen baru.</p>
+          <h3 class="section-title mb-sm" id="preset-form-title">Tambah Template Kolom Baru</h3>
+          <p class="text-meta mb-md" id="preset-form-desc">Kolom yang ditambahkan di sini otomatis muncul sebagai pilihan ceklis saat membuat dokumen baru.</p>
           <form id="form-preset">
+            <input type="hidden" name="edit_id" value="">
             <div class="field-group"><label class="field-label">Nama / Label Kolom *</label><input class="input" name="label_field" placeholder="Contoh: Nomor NPWP" required></div>
             <div class="form-grid-2">
               <div class="field-group">
@@ -516,10 +519,13 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
                   <option value="DATE">Tanggal (DD/MM/YYYY)</option>
                 </select>
               </div>
-              <div class="field-group"><label class="field-label">Kata Kunci OCR</label><input class="input" name="kata_kunci_label" placeholder="Mis: NPWP"></div>
+              <div class="field-group"><label class="field-label">Kata Kunci OCR</label><input class="input" name="kata_kunci_label" placeholder="Mis: NPWP|No. NPWP"></div>
             </div>
             <div class="field-group"><label class="field-label">Regex OCR (Opsional)</label><input class="input" name="regex_pattern" placeholder="Kosongkan jika cukup kata kunci"></div>
-            <button type="submit" class="btn btn-primary btn-sm">Simpan Template Kolom</button>
+            <div class="row">
+              <button type="submit" class="btn btn-primary btn-sm" id="btn-preset-submit">Simpan Template Kolom</button>
+              <button type="button" class="btn btn-outline btn-sm hidden" id="btn-preset-cancel">Batal Edit</button>
+            </div>
           </form>
         </div>
         <div class="panel">
@@ -536,14 +542,57 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
       </div>
     `;
 
-    el.querySelector('#form-preset').addEventListener('submit', async (e) => {
+    const form = el.querySelector('#form-preset');
+    const titleEl = el.querySelector('#preset-form-title');
+    const descEl = el.querySelector('#preset-form-desc');
+    const submitBtn = el.querySelector('#btn-preset-submit');
+    const cancelBtn = el.querySelector('#btn-preset-cancel');
+
+    const resetPresetForm = () => {
+      form.reset();
+      form.edit_id.value = '';
+      titleEl.textContent = 'Tambah Template Kolom Baru';
+      descEl.textContent = 'Kolom yang ditambahkan di sini otomatis muncul sebagai pilihan ceklis saat membuat dokumen baru.';
+      submitBtn.textContent = 'Simpan Template Kolom';
+      cancelBtn.classList.add('hidden');
+    };
+
+    cancelBtn.addEventListener('click', resetPresetForm);
+
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const body = Object.fromEntries(new FormData(form).entries());
+      const editId = body.edit_id;
+      delete body.edit_id;
       try {
-        await apiRequest('/api/admin/master/field-presets', { method: 'POST', body: Object.fromEntries(new FormData(e.target).entries()) });
-        toast('Template kolom ditambahkan.');
-        e.target.reset();
+        if (editId) {
+          await apiRequest(`/api/admin/master/field-presets/${editId}`, { method: 'PUT', body });
+          toast('Template kolom diperbarui.');
+        } else {
+          await apiRequest('/api/admin/master/field-presets', { method: 'POST', body });
+          toast('Template kolom ditambahkan.');
+        }
+        resetPresetForm();
         await onMasterChanged();
       } catch (err) { toast(err.message, 'error'); }
+    });
+
+    el.querySelectorAll('[data-edit-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = state.presets.find((x) => Number(x.id) === Number(btn.dataset.editPreset));
+        if (!p) return;
+        form.edit_id.value = String(p.id);
+        form.label_field.value = p.label_field || '';
+        form.tipe_data.value = p.tipe_data || 'TEXT';
+        form.kata_kunci_label.value = p.kata_kunci_label || '';
+        form.regex_pattern.value = p.regex_pattern || '';
+        titleEl.textContent = `Edit Template Kolom (${p.nama_field})`;
+        descEl.textContent = 'Perubahan label, tipe data, dan kata kunci OCR langsung tersinkron ke dokumen yang memakai kolom ini.';
+        submitBtn.textContent = 'Simpan Perubahan';
+        cancelBtn.classList.remove('hidden');
+        form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        form.label_field.focus();
+      });
     });
 
     el.querySelectorAll('[data-del-preset]').forEach((btn) => {

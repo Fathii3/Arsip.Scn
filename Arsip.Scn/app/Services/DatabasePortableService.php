@@ -47,6 +47,18 @@ class DatabasePortableService
         private readonly MysqlDumpParser $dumpParser,
     ) {}
 
+    /** Pastikan SQLite siap dipakai dari nol (bikin file, skema, & seed admin bila masih kosong). */
+    public function ensureSqliteReady(): void
+    {
+        $this->ensureSchema('sqlite');
+        if (! DB::connection('sqlite')->table('admin')->exists()) {
+            $seedFile = dirname(base_path()).DIRECTORY_SEPARATOR.'sql'.DIRECTORY_SEPARATOR.'seed.sql';
+            if (is_file($seedFile)) {
+                $this->importMysqlDumpToSqlite((string) file_get_contents($seedFile));
+            }
+        }
+    }
+
     public function ensureSchema(string $connection): void
     {
         $this->assertSupportedDriver($connection);
@@ -206,6 +218,11 @@ class DatabasePortableService
             $escaped = str_replace("'", "''", $sqliteCopy);
             DB::connection('sqlite')->statement("VACUUM INTO '{$escaped}'");
             $files[] = $sqliteCopy;
+
+            // ikut simpan file .sql siap import langsung ke phpMyAdmin XAMPP
+            $mysqlExportFile = $dir.DIRECTORY_SEPARATOR."arsip_untuk_xampp_{$stamp}.sql";
+            file_put_contents($mysqlExportFile, $this->exportToMysqlSql('sqlite'));
+            $files[] = $mysqlExportFile;
         } else {
             $sqlFile = $dir.DIRECTORY_SEPARATOR."arsip_mysql_{$stamp}.sql";
             $mysqldump = is_file('C:\\xampp\\mysql\\bin\\mysqldump.exe') ? 'C:\\xampp\\mysql\\bin\\mysqldump.exe' : 'mysqldump';
@@ -242,7 +259,11 @@ class DatabasePortableService
     public function switchEnvConnection(string $driver): void
     {
         $this->assertSupportedDriver($driver);
-        $this->ensureSchema($driver);
+        if ($driver === 'sqlite') {
+            $this->ensureSqliteReady();
+        } else {
+            $this->ensureSchema($driver);
+        }
 
         $dir = dirname(self::activeDriverFilePath());
         if (! is_dir($dir)) {
@@ -301,7 +322,124 @@ class DatabasePortableService
             'sqlite' => $probe('sqlite'),
             'mysql_database' => (string) config('database.connections.mysql.database'),
             'sqlite_file' => basename((string) config('database.connections.sqlite.database')),
+            'sqlite_path' => (string) config('database.connections.sqlite.database'),
         ];
+    }
+
+    /** Ekspor seluruh data (13 tabel inti + arsip_cat_*) menjadi file .sql siap import di phpMyAdmin/XAMPP. */
+    public function exportToMysqlSql(?string $connection = null): string
+    {
+        $src = DB::connection($connection);
+        $driver = $src->getDriverName();
+        $schemaFile = dirname(base_path()).DIRECTORY_SEPARATOR.'sql'.DIRECTORY_SEPARATOR.'schema.sql';
+        if (! is_file($schemaFile)) {
+            throw new RuntimeException("File skema MySQL tidak ditemukan: {$schemaFile}");
+        }
+
+        $out = [
+            '-- Export SQL ArsipScan siap import ke MySQL / MariaDB (phpMyAdmin XAMPP)',
+            '-- Sumber: '.$driver.' | Waktu (WIB): '.now()->toDateTimeString(),
+            'SET NAMES utf8mb4;',
+            "SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';",
+            'SET FOREIGN_KEY_CHECKS = 0;',
+            '',
+        ];
+
+        // 1. sertakan CREATE TABLE IF NOT EXISTS untuk 13 tabel inti (tanpa CREATE DATABASE/USE)
+        foreach (preg_split('/;\s*(?:\r?\n|$)/', (string) file_get_contents($schemaFile)) ?: [] as $stmt) {
+            $clean = trim(preg_replace('/^\s*--.*$/m', '', $stmt) ?? '');
+            if ($clean === '' || preg_match('/^(CREATE DATABASE|USE)\b/i', $clean)) {
+                continue;
+            }
+            $out[] = $clean.';';
+        }
+        $out[] = '';
+
+        // 2. kosongkan data lama di 13 tabel inti (child -> parent) agar import aman diulang
+        foreach (array_reverse(self::CORE_TABLES) as $tbl) {
+            $out[] = "DELETE FROM `{$tbl}`;";
+        }
+        $out[] = '';
+
+        // 3. tulis INSERT untuk 13 tabel inti (parent -> child)
+        foreach (self::CORE_TABLES as $tbl) {
+            $out = array_merge($out, $this->buildInsertSqlLines($src, $tbl));
+        }
+
+        // 4. tulis CREATE TABLE + INSERT untuk semua tabel dinamis arsip_cat_*
+        $reservedDyn = array_flip([
+            'id', 'arsip_id', 'perangkat_id', 'boks_id', 'status',
+            'catatan_custom', 'scanned_at', 'verified_at', 'deleted_at',
+        ]);
+        $categories = $src->table('jenis_berkas')->whereNotNull('nama_tabel_fisik')->get();
+        foreach ($categories as $cat) {
+            $tbl = (string) $cat->nama_tabel_fisik;
+            if (! MysqlDumpParser::isDynamicCategoryTable($tbl) || ! $this->dynamicTable->tableExists($tbl, $connection)) {
+                continue;
+            }
+            $cols = $this->dynamicTable->getExistingColumns($tbl, $connection);
+            $typeByCol = $src->table('template_field_berkas')
+                ->where('jenis_berkas_id', $cat->id)
+                ->pluck('tipe_data', 'nama_field')
+                ->all();
+            $fields = [];
+            foreach ($cols as $col) {
+                if (! isset($reservedDyn[$col]) && preg_match('/^[a-z][a-z0-9_]{0,49}$/', $col)) {
+                    $fields[] = ['nama_field' => $col, 'tipe_data' => (string) ($typeByCol[$col] ?? 'TEXT')];
+                }
+            }
+
+            $out[] = "DROP TABLE IF EXISTS `{$tbl}`;";
+            $out[] = $this->dynamicTable->buildMysqlCreateTableSql($tbl, $fields, false).';';
+            $out = array_merge($out, $this->buildInsertSqlLines($src, $tbl));
+        }
+
+        $out[] = 'SET FOREIGN_KEY_CHECKS = 1;';
+
+        return implode("\n", $out)."\n";
+    }
+
+    /** @return list<string> */
+    private function buildInsertSqlLines(\Illuminate\Database\Connection $src, string $table): array
+    {
+        $rows = $src->table($table)->get();
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $cols = array_keys((array) $rows->first());
+        $colSql = implode(', ', array_map(static fn (string $c): string => "`{$c}`", $cols));
+        $lines = [];
+
+        foreach ($rows->chunk(50) as $chunk) {
+            $tuples = [];
+            foreach ($chunk as $row) {
+                $arr = (array) $row;
+                $vals = array_map(fn (string $c): string => $this->quoteMysqlValue($arr[$c] ?? null), $cols);
+                $tuples[] = '('.implode(', ', $vals).')';
+            }
+            $lines[] = "INSERT INTO `{$table}` ({$colSql}) VALUES\n".implode(",\n", $tuples).';';
+        }
+        $lines[] = '';
+
+        return $lines;
+    }
+
+    private function quoteMysqlValue(mixed $val): string
+    {
+        if ($val === null) {
+            return 'NULL';
+        }
+        if (is_int($val) || is_float($val)) {
+            return (string) $val;
+        }
+        $escaped = str_replace(
+            ['\\', "'", "\r", "\n", "\0"],
+            ['\\\\', "\\'", '\\r', '\\n', '\\0'],
+            (string) $val
+        );
+
+        return "'{$escaped}'";
     }
 
     /**

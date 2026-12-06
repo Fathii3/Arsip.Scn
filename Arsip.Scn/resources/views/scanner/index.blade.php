@@ -8,18 +8,23 @@
     <div class="header-top">
       <div class="header-brand">
         <img src="/assets/img/logo-arsip.svg" alt="ArsipScan">
-        <div>
+        <div class="header-brand-text">
           <div class="header-brand-title">ArsipScan</div>
           <div class="header-device-name" id="scanner-device-label">Memuat perangkat...</div>
         </div>
       </div>
-      <span class="badge badge-connected" id="scanner-conn-badge">
-        <span class="status-dot"></span>Terhubung
-      </span>
+      <div class="header-actions">
+        <span class="badge badge-connected" id="scanner-conn-badge">
+          <span class="status-dot"></span>Terhubung
+        </span>
+        <button type="button" class="btn-header-refresh" id="btn-refresh-scanner" aria-label="Segarkan data scanner" title="Segarkan data">
+          <i data-lucide="refresh-cw"></i>
+        </button>
+      </div>
     </div>
 
     <div class="location-bar">
-      <div>
+      <div class="location-bar-info">
         <div class="location-bar-label">Lokasi Aktif (Tetap saat scan lagi)</div>
         <div class="location-bar-val tabular" id="active-location-text">Belum dipilih</div>
       </div>
@@ -120,7 +125,12 @@
       </div>
       <h2>Akses Perangkat Dinonaktifkan</h2>
       <p id="blocked-msg">Perangkat belum terhubung atau dinonaktifkan Admin.</p>
-      <a class="btn btn-primary" href="/scanner/pairing">Hubungkan Ulang via QR</a>
+      <div class="blocked-actions">
+        <button type="button" class="btn btn-outline" id="btn-recheck-blocked">
+          <i data-lucide="refresh-cw"></i><span>Muat Ulang</span>
+        </button>
+        <a class="btn btn-primary" href="/scanner/pairing">Hubungkan Ulang via QR</a>
+      </div>
     </div>
   </section>
 </div>

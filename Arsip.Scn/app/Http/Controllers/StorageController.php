@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\DatabasePortableService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -86,6 +87,17 @@ class StorageController extends Controller
             'summary' => $summary,
             'total_rows' => $totalRows,
             'message' => "Import .sql ke SQLite Lokal berhasil ({$tableCount} tabel, {$totalRows} baris)" . ($switched ? ' & mode SQLite Lokal langsung aktif.' : '.'),
+        ]);
+    }
+
+    public function exportMysqlSql(): Response
+    {
+        $sql = $this->portable->exportToMysqlSql();
+        $filename = 'arsip_untuk_xampp_'.now()->format('Ymd_His').'.sql';
+
+        return response($sql, 200, [
+            'Content-Type' => 'application/sql; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
         ]);
     }
 

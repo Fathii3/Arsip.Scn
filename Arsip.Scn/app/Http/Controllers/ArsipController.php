@@ -103,11 +103,9 @@ class ArsipController extends Controller
         $isAdmin = $adminId !== null;
         $status = $isAdmin ? ArsipEnums::ARSIP_APPROVED : ArsipEnums::ARSIP_PENDING;
         $now = now()->toDateTimeString();
-        $pickedDate = $this->pickFromMap($fieldsMap, ['tanggal_dokumen', 'tanggal_transaksi', 'tanggal_akad', 'tanggal_surat', 'tanggal']);
-        $tanggalDokumen = ($data['tanggal_dokumen'] ?? null)
-            ?: ($pickedDate !== null ? $this->normalizeStrictDate($pickedDate) : null);
+        $derived = $this->deriveSummaryColumns($fieldsMap);
 
-        $arsipId = DB::transaction(function () use ($deviceId, $adminId, $isAdmin, $status, $now, $data, $fieldsMap, $jenisBerkas, $tanggalDokumen): int {
+        $arsipId = DB::transaction(function () use ($deviceId, $adminId, $isAdmin, $status, $now, $data, $fieldsMap, $jenisBerkas, $derived): int {
             $row = [
                 'perangkat_id' => $deviceId,
                 'boks_id' => (int) $data['boks_id'],
@@ -115,12 +113,12 @@ class ArsipController extends Controller
                 'bagian_custom' => empty($data['bagian_id']) ? trim((string) ($data['bagian_custom'] ?? '')) : null,
                 'jenis_berkas_id' => $data['jenis_berkas_id'] ?? null,
                 'jenis_berkas_custom' => empty($data['jenis_berkas_id']) ? trim((string) ($data['jenis_berkas_custom'] ?? '')) : null,
-                'nomor_dokumen' => ($data['nomor_dokumen'] ?? null) ?: $this->pickFromMap($fieldsMap, ['no_akad', 'no_surat', 'no_voucher', 'no_aplikasi', 'no_referensi', 'nomor_dokumen']),
-                'nomor_cif' => ($data['nomor_cif'] ?? null) ?: $this->pickFromMap($fieldsMap, ['no_cif', 'cif', 'nomor_cif']),
-                'nomor_rekening' => ($data['nomor_rekening'] ?? null) ?: $this->pickFromMap($fieldsMap, ['no_rekening', 'nomor_rekening', 'rekening_asal']),
+                'nomor_dokumen' => ($data['nomor_dokumen'] ?? null) ?: $derived['nomor_dokumen'],
+                'nomor_cif' => ($data['nomor_cif'] ?? null) ?: $derived['nomor_cif'],
+                'nomor_rekening' => ($data['nomor_rekening'] ?? null) ?: $derived['nomor_rekening'],
                 'judul_dokumen' => trim($data['judul_dokumen']),
-                'nama_nasabah_pihak' => ($data['nama_nasabah_pihak'] ?? null) ?: $this->pickFromMap($fieldsMap, ['nama_nasabah', 'nama', 'atas_nama', 'nama_penerima']),
-                'tanggal_dokumen' => $tanggalDokumen,
+                'nama_nasabah_pihak' => ($data['nama_nasabah_pihak'] ?? null) ?: $derived['nama_nasabah_pihak'],
+                'tanggal_dokumen' => ($data['tanggal_dokumen'] ?? null) ?: $derived['tanggal_dokumen'],
                 'data_field_json' => json_encode($fieldsMap, JSON_UNESCAPED_UNICODE),
                 'raw_ocr_text' => $isAdmin ? null : ($data['raw_ocr_text'] ?? null),
                 'is_koreksi_petugas' => $isAdmin ? 0 : (! empty($data['is_koreksi_petugas']) ? 1 : 0),
@@ -204,15 +202,17 @@ class ArsipController extends Controller
 
         $newBoksId = (int) ($data['boks_id'] ?? $before->boks_id);
         $aksi = ($newBoksId !== (int) $before->boks_id) ? 'EDIT_LOKASI' : 'EDIT_DATA';
+        $hasFieldsUpdate = array_key_exists('data_field_json', $data);
+        $derived = $hasFieldsUpdate ? $this->deriveSummaryColumns($fieldsMap) : [];
 
         $updatePayload = [
             'boks_id' => $newBoksId,
             'judul_dokumen' => isset($data['judul_dokumen']) ? trim($data['judul_dokumen']) : $before->judul_dokumen,
-            'nomor_dokumen' => array_key_exists('nomor_dokumen', $data) ? $data['nomor_dokumen'] : $before->nomor_dokumen,
-            'nomor_cif' => array_key_exists('nomor_cif', $data) ? $data['nomor_cif'] : $before->nomor_cif,
-            'nomor_rekening' => array_key_exists('nomor_rekening', $data) ? $data['nomor_rekening'] : $before->nomor_rekening,
-            'nama_nasabah_pihak' => array_key_exists('nama_nasabah_pihak', $data) ? $data['nama_nasabah_pihak'] : $before->nama_nasabah_pihak,
-            'tanggal_dokumen' => array_key_exists('tanggal_dokumen', $data) ? $data['tanggal_dokumen'] : $before->tanggal_dokumen,
+            'nomor_dokumen' => array_key_exists('nomor_dokumen', $data) ? $data['nomor_dokumen'] : ($hasFieldsUpdate ? ($derived['nomor_dokumen'] ?? $before->nomor_dokumen) : $before->nomor_dokumen),
+            'nomor_cif' => array_key_exists('nomor_cif', $data) ? $data['nomor_cif'] : ($hasFieldsUpdate ? ($derived['nomor_cif'] ?? $before->nomor_cif) : $before->nomor_cif),
+            'nomor_rekening' => array_key_exists('nomor_rekening', $data) ? $data['nomor_rekening'] : ($hasFieldsUpdate ? ($derived['nomor_rekening'] ?? $before->nomor_rekening) : $before->nomor_rekening),
+            'nama_nasabah_pihak' => array_key_exists('nama_nasabah_pihak', $data) ? $data['nama_nasabah_pihak'] : ($hasFieldsUpdate ? ($derived['nama_nasabah_pihak'] ?? $before->nama_nasabah_pihak) : $before->nama_nasabah_pihak),
+            'tanggal_dokumen' => array_key_exists('tanggal_dokumen', $data) ? $data['tanggal_dokumen'] : ($hasFieldsUpdate ? ($derived['tanggal_dokumen'] ?? $before->tanggal_dokumen) : $before->tanggal_dokumen),
             'data_field_json' => json_encode($fieldsMap, JSON_UNESCAPED_UNICODE),
             'catatan_verifikasi' => array_key_exists('catatan_verifikasi', $data) ? $data['catatan_verifikasi'] : $before->catatan_verifikasi,
             'updated_at' => now(),
@@ -610,10 +610,6 @@ class ArsipController extends Controller
         return null;
     }
 
-    /**
-     * @param array<string, string> $map
-     * @param list<string> $keys
-     */
     private function escapeCsvCell(mixed $val): string
     {
         $str = (string) ($val ?? '');
@@ -621,6 +617,27 @@ class ArsipController extends Controller
         return preg_match('/^[=+\-@]/', $str) ? "'".$str : $str;
     }
 
+    /**
+     * @param array<string, string> $fieldsMap
+     * @return array{nomor_dokumen: ?string, nomor_cif: ?string, nomor_rekening: ?string, nama_nasabah_pihak: ?string, tanggal_dokumen: ?string}
+     */
+    private function deriveSummaryColumns(array $fieldsMap): array
+    {
+        $pickedDate = $this->pickFromMap($fieldsMap, ['tanggal_dokumen', 'tanggal_transaksi', 'tanggal_akad', 'tanggal_surat', 'tanggal']);
+
+        return [
+            'nomor_dokumen' => $this->pickFromMap($fieldsMap, ['no_akad', 'no_surat', 'no_voucher', 'no_aplikasi', 'no_referensi', 'nomor_dokumen']),
+            'nomor_cif' => $this->pickFromMap($fieldsMap, ['no_cif', 'cif', 'nomor_cif']),
+            'nomor_rekening' => $this->pickFromMap($fieldsMap, ['no_rekening', 'nomor_rekening', 'rekening_asal']),
+            'nama_nasabah_pihak' => $this->pickFromMap($fieldsMap, ['nama_nasabah', 'nama', 'atas_nama', 'nama_penerima']),
+            'tanggal_dokumen' => $pickedDate !== null ? $this->normalizeStrictDate($pickedDate) : null,
+        ];
+    }
+
+    /**
+     * @param array<string, string> $map
+     * @param list<string> $keys
+     */
     private function pickFromMap(array $map, array $keys): ?string
     {
         foreach ($keys as $k) {
