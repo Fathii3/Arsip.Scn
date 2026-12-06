@@ -101,13 +101,28 @@ arsip/
 
 Folder proyek ini bebas diletakkan di drive mana saja (`C:\`, `D:\`, `E:\`, dll.).
 
-### 1. Siapkan Prasyarat
-Pastikan aplikasi berikut sudah terpasang di Windows:
-1. **PHP 8.3+** (bisa lewat **XAMPP** atau PHP standalone; pastikan `php` masuk ke PATH Windows, dan ekstensi `pdo_mysql`, `pdo_sqlite`, `mbstring`, `openssl`, `fileinfo` aktif di `php.ini`).
-2. **Composer** (untuk install folder `vendor/` jika baru clone dari GitHub).
-3. **Python 3.11+** (centang **"Add python.exe to PATH"** saat install).
-4. **Cloudflared Windows (`cloudflared.exe`):** Unduh dari [GitHub Releases cloudflared](https://github.com/cloudflare/cloudflared/releases/latest) (`cloudflared-windows-amd64.exe`), ganti namanya menjadi `cloudflared.exe`, lalu taruh di folder `bin\cloudflared.exe`.
-5. *(Opsional)* **XAMPP (MySQL/MariaDB)** jika ingin memakai mode penyimpanan MySQL. Jika hanya ingin pakai mode **SQLite Lokal**, XAMPP tidak wajib dijalankan.
+### 1. Daftar Aplikasi yang Perlu Diinstall di Laptop Baru (Windows)
+
+| Aplikasi | Status | Versi & Catatan Penting |
+|---|---|---|
+| **Microsoft Visual C++ Redistributable (x64)** | **Wajib** | Versi 2015-2022 (`vc_redist.x64.exe` dari Microsoft). Dibutuhkan oleh PHP 8.3+ dan `onnxruntime` (RapidOCR) agar tidak muncul error `VCRUNTIME140.dll` di Windows baru. |
+| **PHP** | **Wajib** | **Minimal PHP 8.3+** (Laravel 13 tidak jalan di PHP 8.2; cek versi jika pakai XAMPP lama). Pastikan `php` masuk ke PATH Windows dan ekstensi berikut aktif di `php.ini`: `pdo_sqlite`, `pdo_mysql`, `curl`, `mbstring`, `openssl`, `fileinfo`, `zip`. |
+| **Python** | **Wajib** | **Minimal Python 3.11+** (disarankan 3.11-3.13, 64-bit). Saat install wajib centang **"Add python.exe to PATH"**. |
+| **Composer** | **Wajib** *(jika clone GitHub)* | Untuk mengunduh folder `Arsip.Scn\vendor\`. Tidak perlu jika Anda menyalin folder `vendor\` langsung dari laptop lama. |
+| **Cloudflared (`cloudflared.exe`)** | **Wajib** *(untuk scan dari HP)* | Unduh `cloudflared-windows-amd64.exe` dari [GitHub Releases cloudflared](https://github.com/cloudflare/cloudflared/releases/latest), ubah namanya jadi `cloudflared.exe`, lalu taruh di `bin\cloudflared.exe`. |
+| **XAMPP (MySQL / MariaDB)** | **Opsional** | Hanya perlu jika ingin memakai mode penyimpanan **MySQL** + phpMyAdmin. Jika memakai mode **SQLite Lokal**, XAMPP tidak perlu diinstall. |
+| **Git** | **Opsional** | Hanya perlu jika ingin `git clone` / `git pull` langsung dari GitHub (bisa juga unduh ZIP dari GitHub tanpa Git). |
+| **Node.js / npm** | **Tidak perlu** | Frontend memakai Vanilla JS ES Modules + CSS tanpa build step. |
+
+**Cek cepat kesiapan laptop baru (jalankan di PowerShell):**
+```powershell
+php -v
+php -m | Select-String -Pattern "^(pdo_sqlite|pdo_mysql|curl|mbstring|openssl|fileinfo|zip)$"
+composer -V
+python --version
+Test-Path .\bin\cloudflared.exe
+```
+*(Pastikan versi PHP minimal `8.3.x`, Python minimal `3.11.x`, dan ke-7 ekstensi di atas tampil di layar. Jika hanya pakai SQLite Lokal, `pdo_mysql` boleh tidak muncul.)*
 
 ### 2. Clone atau Salin Proyek
 ```powershell
