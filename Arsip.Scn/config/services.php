@@ -42,7 +42,6 @@ return [
 
     'arsip' => [
         'qr_expiry_minutes' => (int) env('QR_EXPIRY_MINUTES', 3),
-        'device_max_hours' => (int) env('DEVICE_MAX_HOURS', 3),
     ],
 
 ];

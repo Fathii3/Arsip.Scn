@@ -25,7 +25,12 @@
       <form id="pairing-form">
         <div class="field-group">
           <label class="field-label" for="qr-code-input">Kode Pairing QR</label>
-          <input class="input tabular" id="qr-code-input" name="code" value="{{ $qrCode }}" placeholder="Otomatis terisi dari scan QR" required>
+          <div class="row">
+            <input class="input tabular grow" id="qr-code-input" name="code" value="{{ $qrCode }}" placeholder="Otomatis terisi dari scan QR" required>
+            <button type="button" class="btn btn-secondary btn-sm nowrap" id="btn-pairing-scan-qr">
+              <i data-lucide="qr-code"></i><span>Scan QR</span>
+            </button>
+          </div>
         </div>
         <div class="field-group">
           <label class="field-label" for="device-name-input">Nama Perangkat / Petugas *</label>
@@ -73,12 +78,29 @@
     </section>
   </main>
 </div>
+
+<!-- layar kamera scan qr pairing (iPhone Safari & Android Chrome) -->
+<div class="camera-overlay hidden" id="pairing-qr-overlay">
+  <div class="camera-topbar">
+    <button type="button" class="btn btn-outline btn-sm" id="btn-close-pairing-qr">Kembali</button>
+    <span class="camera-title">Scan QR Pairing di Laptop Admin</span>
+    <button type="button" class="btn btn-outline btn-sm hidden" id="btn-pairing-qr-torch">Flash</button>
+  </div>
+  <div class="camera-stage">
+    <video id="pairing-qr-video" autoplay playsinline muted></video>
+    <div class="camera-guide camera-guide--qr"></div>
+  </div>
+  <div class="camera-controls">
+    <span class="camera-hint">Arahkan kotak ke QR di Dashboard Admin, otomatis terbaca</span>
+  </div>
+</div>
 @endsection
 
 @push('scripts')
 <script type="module">
   import { apiRequest, DEVICE_TOKEN_KEY, DEVICE_INFO_KEY } from '/assets/js/api.js';
   import { toast, refreshIcons } from '/assets/js/ui.js';
+  import { startQrScanLoop, toggleTorch } from '/assets/js/camera.js';
 
   const DEV_ID_KEY = 'arsip_browser_device_uid';
 
@@ -206,7 +228,53 @@
     }
   });
 
+  let stopPairingQrScan = null;
+  function closePairingQr() {
+    if (stopPairingQrScan) {
+      stopPairingQrScan();
+      stopPairingQrScan = null;
+    }
+    document.getElementById('pairing-qr-overlay').classList.add('hidden');
+    document.getElementById('btn-pairing-qr-torch').textContent = 'Flash';
+  }
+
+  document.getElementById('btn-pairing-scan-qr').addEventListener('click', async () => {
+    closePairingQr();
+    document.getElementById('pairing-qr-overlay').classList.remove('hidden');
+    try {
+      const { hasTorch, stop } = await startQrScanLoop(document.getElementById('pairing-qr-video'), {
+        onFound: (targetUrl) => {
+          stopPairingQrScan = null;
+          document.getElementById('pairing-qr-overlay').classList.add('hidden');
+          const parsed = new URL(targetUrl, window.location.origin);
+          if (parsed.origin === window.location.origin) {
+            document.getElementById('qr-code-input').value = parsed.searchParams.get('code') || '';
+            toast('Kode QR berhasil dipindai.');
+            document.getElementById('device-name-input').focus();
+          } else {
+            toast('QR terbaca. Membuka alamat tunnel baru...');
+            window.location.href = targetUrl;
+          }
+        },
+        onInvalidQr: () => toast('QR ini bukan kode pairing ArsipScan.', 'warn'),
+      });
+      stopPairingQrScan = stop;
+      document.getElementById('btn-pairing-qr-torch').classList.toggle('hidden', !hasTorch);
+    } catch (err) {
+      closePairingQr();
+      toast(err.message || 'Kamera tidak dapat dibuka. Scan QR lewat aplikasi Kamera bawaan HP.', 'error');
+    }
+  });
+
+  document.getElementById('btn-close-pairing-qr').addEventListener('click', closePairingQr);
+  document.getElementById('btn-pairing-qr-torch').addEventListener('click', async () => {
+    const on = await toggleTorch();
+    document.getElementById('btn-pairing-qr-torch').textContent = on ? 'Flash ON' : 'Flash';
+  });
+  window.addEventListener('pagehide', closePairingQr);
+
   document.getElementById('btn-retry-pairing').addEventListener('click', () => {
+    closePairingQr();
     clearInterval(pollTimer);
     activePairingCode = '';
     statusController?.abort();

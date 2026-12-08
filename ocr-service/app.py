@@ -243,6 +243,17 @@ def _clean_by_type(value: str, tipe: str) -> str:
             y, mo, d = iso.split("-")
             return f"{d}/{mo}/{y}"
         return cleaned
+    if tipe == "STATUS":
+        bank_statuses = (
+            "Belum Lengkap", "Dalam Proses", "Tidak Aktif", "Belum Lunas",
+            "Dibatalkan", "Berhasil", "Tertunda", "Reversal", "Dormant",
+            "Lengkap", "Blokir", "Aktif", "Gagal", "Tutup", "Lunas",
+        )
+        low = cleaned.lower()
+        for st in bank_statuses:
+            if st.lower() in low:
+                return st
+        return re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 ]+", " ", cleaned)).strip()
     return cleaned
 
 

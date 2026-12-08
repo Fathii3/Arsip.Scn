@@ -2,6 +2,7 @@ import { apiRequest } from './api.js';
 import {
   escapeHtml, toast, refreshIcons, formatTime, statusBadge,
   fieldTypeLabel, typedInputAttrs, bindTypedInputs, isoToDateSlash, dateSlashToIso,
+  isStatusField, renderStatusSelectHtml,
 } from './ui.js';
 
 // modul verifikasi antrean, cari arsip, & modal tambah/edit arsip
@@ -75,6 +76,19 @@ export function createArsipModule(state, { onSummaryChanged, onArsipChanged }) {
     });
 
     const dynInputs = fieldItems.map(({ key, label, tipe, val }) => {
+      if (isStatusField(key, label, tipe)) {
+        const selectHtml = renderStatusSelectHtml({
+          dataAttr: `data-dyn-key="${escapeHtml(key)}"`,
+          tipeData: tipe,
+          rawValue: val,
+        });
+        return `
+          <div class="field-group">
+            <label class="field-label">${escapeHtml(label)} <span class="field-type-tag">(Pilihan)</span></label>
+            ${selectHtml}
+          </div>
+        `;
+      }
       const { value, attrs } = typedInputAttrs(tipe, val);
       return `
         <div class="field-group">
@@ -138,6 +152,7 @@ export function createArsipModule(state, { onSummaryChanged, onArsipChanged }) {
     `;
 
     bindTypedInputs(detail);
+    refreshIcons();
 
     const collectBody = () => {
       const f = detail.querySelector('#form-verify-edit');
@@ -234,24 +249,33 @@ export function createArsipModule(state, { onSummaryChanged, onArsipChanged }) {
 
     wrap.innerHTML = `
       <div class="table-wrap">
-        <table class="data-table">
-          <thead><tr><th>Dokumen &amp; Kategori</th><th>Data Utama</th><th>Alamat Fisik Kertas</th><th>Diverifikasi</th><th>Aksi</th></tr></thead>
+        <table class="data-table data-table--search">
+          <thead>
+            <tr>
+              <th>Dokumen &amp; Kategori</th>
+              <th>Data Utama</th>
+              <th>Alamat Fisik</th>
+              <th>Diverifikasi</th>
+              <th class="td-center">Detail</th>
+            </tr>
+          </thead>
           <tbody>
             ${res.items.map((it) => `
               <tr>
-                <td>
-                  <strong>${escapeHtml(it.judul_dokumen)}</strong><br>
+                <td class="td-doc">
+                  <div class="search-doc-title">${escapeHtml(it.judul_dokumen)}</div>
                   <span class="badge badge-tosca">${escapeHtml(it.nama_bagian)} · ${escapeHtml(it.nama_berkas)}</span>
                 </td>
-                <td class="tabular">${renderSearchSummaryCell(it)}</td>
-                <td>
-                  <span class="location-pill tabular">${escapeHtml(it.lokasi_fisik)}</span>
-                  <div class="text-muted mt-sm">${escapeHtml(it.ruangan || '')}</div>
-                </td>
-                <td class="tabular">${formatTime(it.verified_at)}</td>
+                <td class="tabular"><div class="search-summary-list">${renderSearchSummaryCell(it)}</div></td>
                 <td class="nowrap">
-                  <button class="btn btn-outline btn-sm" data-arsip-edit="${it.id}">Edit</button>
-                  <button class="btn btn-danger btn-sm" data-arsip-del="${it.id}">Hapus</button>
+                  <span class="location-pill tabular">${escapeHtml(it.lokasi_fisik)}</span>
+                  ${it.ruangan ? `<div class="text-muted mt-xs">${escapeHtml(it.ruangan)}</div>` : ''}
+                </td>
+                <td class="tabular nowrap td-time">${formatTime(it.verified_at)}</td>
+                <td class="td-center nowrap">
+                  <button type="button" class="btn btn-outline btn-icon" data-arsip-detail="${it.id}" title="Lihat semua kolom arsip" aria-label="Lihat detail arsip">
+                    <i data-lucide="eye"></i>
+                  </button>
                 </td>
               </tr>
             `).join('')}
@@ -260,7 +284,95 @@ export function createArsipModule(state, { onSummaryChanged, onArsipChanged }) {
       </div>
     `;
 
-    bindRowActions(wrap);
+    wrap.querySelectorAll('[data-arsip-detail]').forEach((btn) => {
+      btn.addEventListener('click', () => openDetailModal(Number(btn.dataset.arsipDetail)));
+    });
+    refreshIcons();
+  }
+
+  async function openDetailModal(id) {
+    try {
+      const res = await apiRequest(`/api/admin/arsip/${id}`);
+      const it = res.item;
+      const cat = state.jenisBerkas.find((c) => Number(c.id) === Number(it.jenis_berkas_id));
+      const dataMap = it.data_field_json || {};
+      const rows = [];
+      const seen = new Set();
+
+      if (cat && cat.fields.length) {
+        cat.fields.forEach((f) => {
+          seen.add(f.nama_field);
+          const raw = String(dataMap[f.nama_field] ?? '').trim();
+          const val = raw && String(f.tipe_data || '').toUpperCase() === 'DATE' ? isoToDateSlash(raw) : raw;
+          rows.push({
+            label: f.label_field,
+            val: val || '-',
+            hiddenOutside: Number(f.show_in_summary ?? 1) === 0,
+          });
+        });
+      } else {
+        [
+          ['Nomor Dokumen', it.nomor_dokumen],
+          ['Nama Nasabah / Pihak', it.nama_nasabah_pihak],
+          ['Nomor CIF', it.nomor_cif],
+          ['Nomor Rekening', it.nomor_rekening],
+          ['Tanggal Dokumen', it.tanggal_dokumen ? isoToDateSlash(it.tanggal_dokumen) : ''],
+        ].forEach(([label, v]) => {
+          if (v) rows.push({ label, val: String(v), hiddenOutside: false });
+        });
+      }
+
+      Object.entries(dataMap).forEach(([k, v]) => {
+        if (!seen.has(k) && String(v ?? '').trim() !== '') {
+          rows.push({ label: k, val: String(v), hiddenOutside: true });
+        }
+      });
+
+      const fieldsHtml = rows.length
+        ? `<div class="detail-grid">${rows.map((r) => `
+            <div class="detail-item">
+              <div class="detail-label">
+                <span>${escapeHtml(r.label)}</span>
+                ${r.hiddenOutside ? '<span class="detail-tag">Di dalam</span>' : ''}
+              </div>
+              <div class="detail-val tabular">${escapeHtml(r.val)}</div>
+            </div>
+          `).join('')}</div>`
+        : '<div class="text-muted">Belum ada rincian kolom isian.</div>';
+
+      document.getElementById('arsip-detail-title').textContent = `Detail Arsip #${it.id}`;
+      document.getElementById('arsip-detail-body').innerHTML = `
+        <div class="detail-head-card mb-md">
+          <div class="row-between row-wrap">
+            <div>
+              <div class="detail-doc-title">${escapeHtml(it.judul_dokumen)}</div>
+              <div class="row row-wrap mt-xs">
+                <span class="badge badge-tosca">${escapeHtml(it.nama_bagian)} · ${escapeHtml(it.nama_berkas)}</span>
+                ${statusBadge(it.status)}
+              </div>
+            </div>
+            <div class="detail-loc-box">
+              <span class="location-pill tabular">${escapeHtml(it.lokasi_fisik)}</span>
+              ${it.ruangan ? `<div class="text-muted mt-xs">${escapeHtml(it.ruangan)}</div>` : ''}
+            </div>
+          </div>
+          <div class="detail-meta-strip">
+            <div class="detail-meta-item"><span class="text-muted">Sumber / HP</span><strong>${escapeHtml(it.nama_perangkat || '-')}</strong></div>
+            <div class="detail-meta-item"><span class="text-muted">Waktu Scan</span><strong class="tabular">${formatTime(it.scanned_at)}</strong></div>
+            <div class="detail-meta-item"><span class="text-muted">Diverifikasi</span><strong class="tabular">${formatTime(it.verified_at)}${it.verified_by_admin ? ` · ${escapeHtml(it.verified_by_admin)}` : ''}</strong></div>
+          </div>
+        </div>
+
+        <div class="field-label mb-sm">Semua Kolom Isian Dokumen (${rows.length} kolom)</div>
+        ${fieldsHtml}
+
+        ${it.catatan_verifikasi ? `<div class="section-divider"><div class="field-label mb-xs">Catatan Admin</div><div class="text-meta">${escapeHtml(it.catatan_verifikasi)}</div></div>` : ''}
+        ${it.raw_ocr_text ? `<details class="details-box mt-md"><summary>Teks Mentah Hasil OCR</summary><pre class="details-pre">${escapeHtml(it.raw_ocr_text)}</pre></details>` : ''}
+      `;
+
+      document.getElementById('modal-arsip-detail').classList.remove('hidden');
+      refreshIcons();
+    } catch (err) { toast(err.message, 'error'); }
   }
 
   // 3. tambah, edit, & hapus arsip
@@ -310,7 +422,22 @@ export function createArsipModule(state, { onSummaryChanged, onArsipChanged }) {
     if (hasTemplate) {
       dynWrap.innerHTML = cat.fields.map((f) => {
         templateKeys.add(f.nama_field);
-        const { value, attrs } = typedInputAttrs(f.tipe_data, existingValues[f.nama_field] ?? '');
+        const rawVal = existingValues[f.nama_field] ?? '';
+        if (isStatusField(f.nama_field, f.label_field, f.tipe_data)) {
+          const selectHtml = renderStatusSelectHtml({
+            dataAttr: `data-crud-dyn="${escapeHtml(f.nama_field)}"`,
+            tipeData: f.tipe_data,
+            rawValue: rawVal,
+            required: Boolean(f.is_required),
+          });
+          return `
+            <div class="field-group">
+              <label class="field-label">${escapeHtml(f.label_field)} <span class="field-type-tag">(Pilihan)</span> ${f.is_required ? '*' : ''}</label>
+              ${selectHtml}
+            </div>
+          `;
+        }
+        const { value, attrs } = typedInputAttrs(f.tipe_data, rawVal);
         return `
           <div class="field-group">
             <label class="field-label">${escapeHtml(f.label_field)} <span class="field-type-tag">(${escapeHtml(fieldTypeLabel(f.tipe_data))})</span> ${f.is_required ? '*' : ''}</label>
@@ -319,6 +446,7 @@ export function createArsipModule(state, { onSummaryChanged, onArsipChanged }) {
         `;
       }).join('');
       bindTypedInputs(dynWrap);
+      refreshIcons();
     } else {
       dynWrap.innerHTML = '';
     }

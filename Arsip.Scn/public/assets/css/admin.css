@@ -780,6 +780,187 @@ table.data-table tbody tr:hover td {
   background: var(--bsi-mint-tint);
 }
 
+/* tabel dokumen ringkas agar banyak kolom muat & rapi */
+.table-wrap--scroll {
+  max-height: 70vh;
+  overflow: auto;
+}
+
+table.data-table--compact {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+table.data-table--compact thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 10px;
+  font-size: 11px;
+}
+
+table.data-table--compact td {
+  padding: 7px 10px;
+  vertical-align: middle;
+}
+
+table.data-table--compact .td-title {
+  font-weight: 600;
+  min-width: 140px;
+  max-width: 210px;
+  word-break: break-word;
+}
+
+table.data-table--compact .td-cell {
+  max-width: 175px;
+  word-break: break-word;
+}
+
+table.data-table--compact .badge {
+  font-size: 10.5px;
+  padding: 2px 7px;
+}
+
+table.data-table--compact .location-pill {
+  font-size: 11px;
+  padding: 2px 7px;
+}
+
+table.data-table--compact .td-actions .btn-sm {
+  min-height: 28px;
+  padding: 0 9px;
+  font-size: 11.5px;
+}
+
+/* tabel cari arsip rapi & seimbang */
+table.data-table--search {
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+table.data-table--search th {
+  padding: 9px 12px;
+  font-size: 11px;
+}
+
+table.data-table--search td {
+  padding: 9px 12px;
+  vertical-align: middle;
+}
+
+.td-doc {
+  min-width: 185px;
+  max-width: 260px;
+}
+
+.search-doc-title {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+  word-break: break-word;
+}
+
+.search-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  max-width: 320px;
+  word-break: break-word;
+}
+
+.td-time {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.td-center {
+  text-align: center;
+}
+
+.mt-xs {
+  margin-top: 4px;
+}
+
+.mb-xs {
+  margin-bottom: 4px;
+}
+
+/* modal detail arsip (baca semua kolom) */
+.detail-head-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-light);
+}
+
+.detail-doc-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.detail-loc-box {
+  text-align: right;
+}
+
+.detail-meta-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-light);
+}
+
+.detail-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.detail-item {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-light);
+  background: var(--bg-surface);
+}
+
+.detail-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 3px;
+}
+
+.detail-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.detail-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
 /* grid kartu & form builder */
 .builder-grid {
   display: grid;
@@ -1370,7 +1551,11 @@ table.data-table tbody td {
     border-bottom: 1px solid var(--border-light);
   }
 
-  .split-view, .builder-grid, .location-forms-grid, .form-grid-2, .storage-choice-grid {
+  .split-view, .builder-grid, .location-forms-grid, .form-grid-2, .storage-choice-grid, .detail-meta-strip, .detail-grid {
     grid-template-columns: 1fr;
+  }
+
+  .detail-loc-box {
+    text-align: left;
   }
 }

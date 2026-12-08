@@ -118,7 +118,7 @@ Install perangkat lunak berikut di laptop baru:
 ## 4. Ringkasan Pemeliharaan (*Maintenance*)
 - **Zona Waktu:** Otomatis menggunakan **WIB (`Asia/Jakarta`, UTC+7)** di Laravel, MySQL, SQLite, dan browser.
 - **Keamanan Zero Photo Storage:** Foto dokumen diproses murni di RAM dan langsung dihapus setelah teks keluar; tidak ada folder upload foto yang membengkak di harddisk.
-- **Sesi Perangkat HP:** Maksimal 3 jam per sesi & otomatis putus setiap kali server dimatikan/dinyalakan ulang.
+- **Sesi Perangkat HP:** Tetap aktif selama server laptop menyala & otomatis putus setiap kali server dimatikan/dinyalakan ulang.
 - **Uji Kesehatan Sistem:** Kapan saja ingin memastikan seluruh sistem sehat setelah update, jalankan:
   ```powershell
   cd D:\arsip\Arsip.Scn

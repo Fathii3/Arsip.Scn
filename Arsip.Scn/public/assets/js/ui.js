@@ -178,9 +178,54 @@ export function fieldTypeLabel(tipeData) {
     NUMBER: 'Angka',
     CURRENCY: 'Rupiah',
     DATE: 'Tanggal',
+    STATUS: 'Pilihan Status',
   };
   const key = String(tipeData || 'TEXT').toUpperCase();
   return map[key] || key;
+}
+
+export const BANK_STATUS_GROUPS = [
+  {
+    label: 'Transaksi (Teller / Operasional)',
+    options: ['Berhasil', 'Dalam Proses', 'Tertunda', 'Gagal', 'Dibatalkan', 'Reversal'],
+  },
+  {
+    label: 'Rekening & Nasabah (CS)',
+    options: ['Aktif', 'Tidak Aktif', 'Dormant', 'Blokir', 'Tutup'],
+  },
+  {
+    label: 'Pembiayaan & Kelengkapan Berkas',
+    options: ['Lunas', 'Belum Lunas', 'Lengkap', 'Belum Lengkap'],
+  },
+];
+
+export function isStatusField(namaField = '', labelField = '', tipeData = '') {
+  if (String(tipeData || '').toUpperCase() === 'STATUS') return true;
+  const key = String(namaField || '').trim().toLowerCase();
+  const lbl = String(labelField || '').trim().toLowerCase();
+  return key === 'status' || key === 'field_status' || key.startsWith('status_') || key.endsWith('_status') || lbl === 'status';
+}
+
+export function renderStatusSelectHtml({ id = '', dataAttr = '', tipeData = 'ALPHANUMERIC', rawValue = '', required = false } = {}) {
+  const upper = String(tipeData || '').toUpperCase() === 'TEXT_UPPER';
+  const norm = formatTypedValue(rawValue, tipeData).trim();
+  let matched = false;
+
+  const groupsHtml = BANK_STATUS_GROUPS.map((g) => {
+    const opts = g.options.map((label) => {
+      const val = upper ? label.toUpperCase() : label;
+      const isSel = norm !== '' && val.toLowerCase() === norm.toLowerCase();
+      if (isSel) matched = true;
+      return `<option value="${escapeHtml(val)}" ${isSel ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+    }).join('');
+    return `<optgroup label="${escapeHtml(g.label)}">${opts}</optgroup>`;
+  }).join('');
+
+  const customOpt = norm !== '' && !matched
+    ? `<option value="${escapeHtml(norm)}" selected>${escapeHtml(norm)}</option>`
+    : '';
+
+  return `<div class="select-wrap"><select class="select" ${id ? `id="${escapeHtml(id)}"` : ''} ${dataAttr} ${required ? 'required' : ''}><option value="">-- Pilih Status --</option>${customOpt}${groupsHtml}</select><span class="select-chevron" aria-hidden="true"><i data-lucide="chevron-down"></i></span></div>`;
 }
 
 export function formatTypedValue(raw, tipeData) {
@@ -191,6 +236,7 @@ export function formatTypedValue(raw, tipeData) {
   if (t === 'NUMBER') return String(raw ?? '').replace(/\D+/g, '');
   if (t === 'CURRENCY') return formatRupiah(raw);
   if (t === 'DATE') return isoToDateSlash(raw);
+  if (t === 'STATUS') return String(raw ?? '').replace(/[^A-Za-z0-9 ]+/g, '').trim();
   return String(raw ?? '');
 }
 

@@ -88,16 +88,6 @@
 
         <div id="review-dynamic-fields"></div>
 
-        <div class="section-divider">
-          <div class="section-head mb-sm">
-            <span class="field-label">Kolom Tambahan</span>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-review-custom">
-              <i data-lucide="plus"></i><span>Tambah Kolom</span>
-            </button>
-          </div>
-          <div id="review-custom-rows" class="stack-sm"></div>
-        </div>
-
         <details class="details-box" id="rev-raw-ocr-box">
           <summary>Teks Mentah Hasil OCR</summary>
           <textarea class="textarea raw-ocr-textarea" id="rev-raw-ocr" rows="5" readonly></textarea>
@@ -129,7 +119,9 @@
         <button type="button" class="btn btn-outline" id="btn-recheck-blocked">
           <i data-lucide="refresh-cw"></i><span>Muat Ulang</span>
         </button>
-        <a class="btn btn-primary" href="/scanner/pairing">Hubungkan Ulang via QR</a>
+        <button type="button" class="btn btn-primary" id="btn-scan-qr-reconnect">
+          <i data-lucide="qr-code"></i><span>Scan QR Ulang</span>
+        </button>
       </div>
     </div>
   </section>
@@ -148,7 +140,7 @@
   </div>
   <div class="camera-controls">
     <button type="button" class="shutter-btn" id="btn-shutter" aria-label="Ambil Foto"></button>
-    <span class="camera-hint">Hanya area di dalam kotak pembatas yang diambil (kamera langsung mati)</span>
+    <span class="camera-hint" id="camera-hint">Hanya area di dalam kotak pembatas yang diambil (kamera langsung mati)</span>
   </div>
 </div>
 
@@ -159,15 +151,24 @@
     <h3 class="sheet-title">Pilih Lokasi Fisik Arsip</h3>
     <div class="field-group">
       <label class="field-label" for="loc-lemari">Lemari</label>
-      <select class="select" id="loc-lemari"></select>
+      <div class="select-wrap">
+        <select class="select" id="loc-lemari"></select>
+        <span class="select-chevron" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
+      </div>
     </div>
     <div class="field-group">
       <label class="field-label" for="loc-rak">Rak</label>
-      <select class="select" id="loc-rak"></select>
+      <div class="select-wrap">
+        <select class="select" id="loc-rak"></select>
+        <span class="select-chevron" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
+      </div>
     </div>
     <div class="field-group">
       <label class="field-label" for="loc-boks">Boks</label>
-      <select class="select" id="loc-boks"></select>
+      <div class="select-wrap">
+        <select class="select" id="loc-boks"></select>
+        <span class="select-chevron" aria-hidden="true"><i data-lucide="chevron-down"></i></span>
+      </div>
     </div>
     <div class="row-md mt-md">
       <button type="button" class="btn btn-outline grow" id="btn-close-location">Batal</button>

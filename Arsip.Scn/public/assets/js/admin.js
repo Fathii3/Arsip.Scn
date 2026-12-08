@@ -233,17 +233,11 @@ function deviceActionsHtml(d) {
   return btns.join(' ');
 }
 
-function sessionRemainText(iso) {
-  if (!iso) return '';
-  const mins = Math.max(0, Math.floor((new Date(iso).getTime() - Date.now()) / 60000));
-  return `<div class="text-muted tabular mt-sm">Sisa sesi: ${Math.floor(mins / 60)}j ${String(mins % 60).padStart(2, '0')}m</div>`;
-}
-
 function renderDevicesTables() {
   const rows = state.devices.map((d) => `
     <tr>
       <td><strong>${escapeHtml(d.nama_perangkat)}</strong><div class="text-muted">${escapeHtml(d.tipe_os)} · ${escapeHtml(d.last_ip_address || '-')}</div></td>
-      <td>${statusBadge(d.status)}${d.status === 'CONNECTED' ? sessionRemainText(d.session_expires_at) : ''}</td>
+      <td>${statusBadge(d.status)}</td>
       <td class="tabular">${formatTime(d.requested_at)}</td>
       <td class="tabular">${formatTime(d.last_seen_at)}</td>
       <td class="nowrap">${deviceActionsHtml(d)}</td>

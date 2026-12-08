@@ -10,11 +10,11 @@ Mendukung dua mode penyimpanan yang bisa diganti kapan saja langsung dari dashbo
 
 - **Scanner HP tanpa install aplikasi:** Buka lewat browser Chrome (Android) atau Safari (iPhone) melalui QR Pairing dan HTTPS tunnel.
 - **Zero Photo Storage & Kamera Hemat Baterai:** Kamera langsung mati seketika tombol jepret ditekan, gambar dipotong persis mengikuti kotak pembatas kamera, dibaca teksnya oleh OCR di RAM, lalu memori langsung dibersihkan.
-- **Ekstraksi OCR & 6 Tipe Kolom Ketat:** Hasil foto otomatis dipetakan ke kolom formulir (`TEXT`, `TEXT_UPPER`, `ALPHANUMERIC`, `NUMBER` dengan penghitung digit, `CURRENCY` format Rupiah + terbilang, dan `DATE` dengan kalender).
+- **Ekstraksi OCR & 7 Tipe Kolom Ketat:** Hasil foto otomatis dipetakan ke kolom formulir (`TEXT`, `TEXT_UPPER`, `ALPHANUMERIC`, `NUMBER` dengan penghitung digit, `CURRENCY` format Rupiah + terbilang, `DATE` dengan kalender, dan `STATUS` dropdown standar perbankan).
 - **Tabel Dinamis per Jenis Dokumen:** Admin bebas membuat Bagian dan Jenis Dokumen lewat ceklis template kolom; aplikasi otomatis membuat tabel SQL fisiknya (`arsip_cat_<nama>`), mengatur kolom yang tampil di ringkasan pencarian, dan mendukung export CSV.
 - **Verifikasi & Pencarian Cepat:** Hasil scan HP masuk antrean `PENDING`, diperiksa/diedit Admin, lalu disetujui ke `APPROVED` beserta lokasi fisik (`Lemari > Rak > Boks`).
 - **Penyimpanan Ganda (MySQL <-> SQLite):** Bisa pindah mode 1-klik lewat menu **Penyimpanan**, sinkron data bolak-balik, backup otomatis (`.json` + `.sql`/`.sqlite`), serta import file `.sql` hasil unduhan phpMyAdmin/XAMPP langsung ke SQLite lokal.
-- **Keamanan Akses Lokal:** Portal Admin hanya bisa dibuka dari laptop lokal (`127.0.0.1`), otomatis menolak akses dari domain/tunnel publik (`403`). HP baru wajib disetujui Admin lewat QR sekali pakai dan sesi dibatasi maksimal 3 jam.
+- **Keamanan Akses Lokal:** Portal Admin hanya bisa dibuka dari laptop lokal (`127.0.0.1`), otomatis menolak akses dari domain/tunnel publik (`403`). HP baru wajib disetujui Admin lewat QR sekali pakai dan sesi otomatis putus setiap kali server dimatikan atau dinyalakan ulang.
 
 ---
 

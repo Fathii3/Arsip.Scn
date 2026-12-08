@@ -191,6 +191,12 @@
 
 .mobile-section {
   padding: 16px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  min-width: 0;
+}
+
+.scanner-body .card,
+.scanner-body .field-group {
+  min-width: 0;
 }
 
 .section-heading {
@@ -382,6 +388,11 @@
   box-shadow: 0 0 0 9999px var(--camera-mask);
 }
 
+.camera-guide--qr {
+  width: min(72vw, 260px);
+  height: min(72vw, 260px);
+}
+
 .camera-controls {
   padding: 14px max(20px, env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   background: var(--camera-surface);
@@ -491,13 +502,6 @@
   color: var(--text-primary);
 }
 
-.custom-field-row {
-  display: grid;
-  grid-template-columns: 1fr 1.2fr 38px;
-  gap: 6px;
-  align-items: center;
-}
-
 .ocr-loading-title {
   font-weight: 700;
   font-size: 13.5px;
@@ -601,7 +605,7 @@
   }
 }
 
-/* target sentuh minimal 44px untuk jari di layar HP */
+/* target sentuh minimal 44px untuk jari di layar HP (Android & iPhone) */
 @media (pointer: coarse) {
   .btn-header-refresh {
     width: 44px;
@@ -610,6 +614,16 @@
 
   .btn-loc-change {
     min-height: 44px;
+  }
+
+  .scanner-body .input,
+  .scanner-body .select {
+    min-height: 46px;
+    font-size: 16px;
+  }
+
+  .scanner-body .btn:not(.btn-sm) {
+    min-height: 46px;
   }
 }
 
@@ -621,6 +635,10 @@
 
   .mobile-section {
     padding: 14px max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  }
+
+  .scanner-body .card {
+    padding: 14px;
   }
 
   .sticky-bar {
@@ -637,8 +655,12 @@
     grid-template-columns: 1fr;
   }
 
-  .custom-field-row {
-    grid-template-columns: 1fr 1fr 36px;
+  .blocked-actions {
+    flex-direction: column;
+  }
+
+  .blocked-actions .btn {
+    width: 100%;
   }
 }
 
@@ -659,6 +681,11 @@
   .camera-guide {
     width: 72%;
     height: 82%;
+  }
+
+  .camera-guide--qr {
+    width: min(56vh, 210px);
+    height: min(56vh, 210px);
   }
 }
 

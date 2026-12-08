@@ -436,6 +436,7 @@ class MasterController extends Controller
         }
 
         $data = $request->validate([
+            'nama_berkas' => ['nullable', 'string', 'min:2', 'max:150'],
             'field_preset_ids' => ['nullable', 'array'],
             'field_preset_ids.*' => ['integer', 'exists:master_field_preset,id'],
             'required_preset_ids' => ['nullable', 'array'],
@@ -452,12 +453,31 @@ class MasterController extends Controller
             'custom_fields.*.save_to_preset' => ['nullable', 'boolean'],
         ]);
 
+        $namaBerkas = isset($data['nama_berkas']) ? trim($data['nama_berkas']) : null;
+        if ($namaBerkas !== null && $namaBerkas !== '') {
+            $dup = DB::table('jenis_berkas')
+                ->where('bagian_id', $cat->bagian_id)
+                ->where('id', '!=', $id)
+                ->whereRaw('LOWER(nama_berkas) = ?', [strtolower($namaBerkas)])
+                ->exists();
+            if ($dup) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => "Judul dokumen '{$namaBerkas}' sudah ada pada bagian ini.",
+                    'code' => 'DUPLICATE_NAME',
+                ], 409);
+            }
+        }
+
         $fields = $this->resolveCategoryFields($data);
         if (count($fields) === 0) {
             return response()->json(['ok' => false, 'message' => 'Minimal 1 kolom filter harus dicentang.', 'code' => 'FIELDS_REQUIRED'], 422);
         }
 
-        DB::transaction(function () use ($id, $fields): void {
+        DB::transaction(function () use ($id, $fields, $namaBerkas): void {
+            if ($namaBerkas !== null && $namaBerkas !== '') {
+                DB::table('jenis_berkas')->where('id', $id)->update(['nama_berkas' => $namaBerkas]);
+            }
             DB::table('template_field_berkas')->where('jenis_berkas_id', $id)->delete();
             $this->insertTemplateFields($id, $fields);
         });
@@ -469,8 +489,9 @@ class MasterController extends Controller
 
         return response()->json([
             'ok' => true,
+            'nama_berkas' => ($namaBerkas !== null && $namaBerkas !== '') ? $namaBerkas : $cat->nama_berkas,
             'nama_tabel_fisik' => $cat->nama_tabel_fisik,
-            'message' => 'Daftar ceklis kolom dan struktur tabel fisik berhasil diperbarui.',
+            'message' => 'Judul dokumen dan daftar ceklis kolom berhasil diperbarui.',
         ]);
     }
 

@@ -577,6 +577,16 @@ class ArsipController extends Controller
                     }
                     break;
 
+                case 'STATUS':
+                    if (mb_strlen($val) > 100) {
+                        $errors["data_field_json.{$key}"] = ["Kolom {$label} maksimal 100 karakter."];
+                    } elseif (! preg_match('/^[A-Za-z0-9 ]+$/', $val)) {
+                        $errors["data_field_json.{$key}"] = ["Kolom {$label} harus berupa pilihan status yang valid."];
+                    } else {
+                        $fieldsMap[$key] = preg_replace('/\s+/', ' ', $val) ?? $val;
+                    }
+                    break;
+
                 default: // TEXT (hanya huruf besar/kecil & spasi, tanpa angka/simbol)
                     if (mb_strlen($val) > 255) {
                         $errors["data_field_json.{$key}"] = ["Kolom {$label} maksimal 255 karakter."];

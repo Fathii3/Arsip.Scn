@@ -36,4 +36,5 @@ INSERT IGNORE INTO master_field_preset (nama_field, label_field, tipe_data, kata
 ('plafon_pembiayaan', 'Plafon Pembiayaan (Rp)', 'CURRENCY', 'Plafon Pembiayaan|Plafon|Pembiayaan', '(?:Rp\\.?|IDR)\\s*[\\d.,]+|\\b\\d{1,3}(?:[.,]\\d{3})+\\b', 1),
 ('no_agunan', 'Nomor Agunan / Sertifikat / BPKB', 'ALPHANUMERIC', 'No. Sertifikat|No. Agunan|No. BPKB|Agunan', NULL, 1),
 ('no_surat', 'Nomor Surat / Tiket', 'ALPHANUMERIC', 'No. Surat|Nomor Surat|No. Tiket|Nomor', NULL, 1),
-('perihal', 'Perihal / Keterangan', 'ALPHANUMERIC', 'Perihal|Keterangan|Berita|Catatan', NULL, 1);
+('perihal', 'Perihal / Keterangan', 'ALPHANUMERIC', 'Perihal|Keterangan|Berita|Catatan', NULL, 1),
+('field_status', 'Status', 'STATUS', 'Status Transaksi|Status Dokumen|Status Rekening|Status', '(Berhasil|Dalam Proses|Tertunda|Gagal|Dibatalkan|Reversal|Aktif|Tidak Aktif|Dormant|Blokir|Tutup|Lunas|Belum Lunas|Lengkap|Belum Lengkap)', 1);

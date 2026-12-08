@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS master_field_preset (
     nama_field        VARCHAR(64) NOT NULL UNIQUE,
     label_field       VARCHAR(150) NOT NULL,
     tipe_data         TEXT NOT NULL DEFAULT 'TEXT'
-                      CHECK (tipe_data IN ('TEXT', 'TEXT_UPPER', 'ALPHANUMERIC', 'NUMBER', 'CURRENCY', 'DATE')),
+                      CHECK (tipe_data IN ('TEXT', 'TEXT_UPPER', 'ALPHANUMERIC', 'NUMBER', 'CURRENCY', 'DATE', 'STATUS')),
     regex_pattern     VARCHAR(255) NULL,
     kata_kunci_label  VARCHAR(150) NULL,
     is_active         INTEGER NOT NULL DEFAULT 1,
@@ -130,7 +130,7 @@ CREATE TABLE IF NOT EXISTS template_field_berkas (
     nama_field        VARCHAR(100) NOT NULL,
     label_field       VARCHAR(150) NOT NULL,
     tipe_data         TEXT NOT NULL DEFAULT 'TEXT'
-                      CHECK (tipe_data IN ('TEXT', 'TEXT_UPPER', 'ALPHANUMERIC', 'NUMBER', 'CURRENCY', 'DATE')),
+                      CHECK (tipe_data IN ('TEXT', 'TEXT_UPPER', 'ALPHANUMERIC', 'NUMBER', 'CURRENCY', 'DATE', 'STATUS')),
     regex_pattern     VARCHAR(255) NULL,
     kata_kunci_label  VARCHAR(150) NULL,
     is_required       INTEGER NOT NULL DEFAULT 0,

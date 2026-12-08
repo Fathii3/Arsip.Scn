@@ -105,6 +105,22 @@
   </div>
 </div>
 
+<!-- modal lihat detail lengkap semua kolom arsip (khusus baca dari cari arsip) -->
+<div class="modal-backdrop hidden" id="modal-arsip-detail" role="dialog" aria-modal="true" aria-labelledby="arsip-detail-title">
+  <div class="modal-box modal-box--lg">
+    <div class="modal-header">
+      <h3 class="modal-title" id="arsip-detail-title">Detail Arsip</h3>
+      <button type="button" class="btn btn-outline btn-icon" data-close-modal="modal-arsip-detail" aria-label="Tutup">
+        <i data-lucide="x"></i>
+      </button>
+    </div>
+    <div id="arsip-detail-body"></div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline btn-sm" data-close-modal="modal-arsip-detail">Tutup</button>
+    </div>
+  </div>
+</div>
+
 <!-- modal tambah bagian baru -->
 <div class="modal-backdrop hidden" id="modal-new-bagian" role="dialog" aria-modal="true" aria-labelledby="modal-new-bagian-title">
   <div class="modal-box modal-box--sm">
@@ -198,14 +214,18 @@
   </div>
 </div>
 
-<!-- modal edit ceklis kolom dokumen -->
+<!-- modal edit judul & ceklis kolom dokumen -->
 <div class="modal-backdrop hidden" id="modal-edit-fields" role="dialog" aria-modal="true" aria-labelledby="edit-fields-title">
   <div class="modal-box modal-box--lg">
     <div class="modal-header">
-      <h3 class="modal-title" id="edit-fields-title">Ubah Kolom Dokumen</h3>
+      <h3 class="modal-title" id="edit-fields-title">Ubah Dokumen &amp; Kolom</h3>
       <button type="button" class="btn btn-outline btn-icon" id="btn-close-edit-fields" data-close-modal="modal-edit-fields" aria-label="Tutup">
         <i data-lucide="x"></i>
       </button>
+    </div>
+    <div class="field-group">
+      <label class="field-label" for="edit-fields-nama">Judul / Nama Dokumen *</label>
+      <input class="input" id="edit-fields-nama" maxlength="150" placeholder="Contoh: Slip Setoran Tunai" required>
     </div>
     <p class="text-meta mb-md">
       Centang kolom yang dipakai pada dokumen ini, lalu aktifkan <strong>Tampil di luar</strong> pada kolom yang ingin muncul di daftar Cari Arsip. Data lama tetap aman.
@@ -213,7 +233,7 @@
     <div id="edit-fields-checklist"></div>
     <div class="modal-footer">
       <button class="btn btn-outline btn-sm" id="btn-cancel-edit-fields" data-close-modal="modal-edit-fields" type="button">Batal</button>
-      <button class="btn btn-primary btn-sm" id="btn-save-edit-fields" type="button">Simpan Perubahan Kolom</button>
+      <button class="btn btn-primary btn-sm" id="btn-save-edit-fields" type="button">Simpan Perubahan</button>
     </div>
   </div>
 </div>

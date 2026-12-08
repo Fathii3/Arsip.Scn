@@ -101,3 +101,74 @@ export function captureFrameAndStop(videoEl, guideEl = null, maxSide = 1400, qua
 
   return dataUrl;
 }
+
+// validasi isi QR agar hanya menerima link/kode pairing ArsipScan (cegah redirect ke URL asing)
+export function parsePairingQrUrl(rawText) {
+  const txt = String(rawText || '').trim();
+  if (!txt) return null;
+
+  if (/^[a-fA-F0-9]{16,128}$/.test(txt)) {
+    return `${window.location.origin}/scanner/pairing?code=${encodeURIComponent(txt)}`;
+  }
+
+  try {
+    const u = new URL(txt);
+    const isHttps = u.protocol === 'https:';
+    const isLocalHttp = u.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(u.hostname);
+    if (!isHttps && !isLocalHttp) return null;
+    const cleanPath = u.pathname.replace(/\/+$/, '');
+    const code = (u.searchParams.get('code') || '').trim();
+    if (cleanPath !== '/scanner/pairing' || !/^[A-Za-z0-9_-]{16,128}$/.test(code)) return null;
+    return `${u.origin}/scanner/pairing?code=${encodeURIComponent(code)}`;
+  } catch {
+    return null;
+  }
+}
+
+// pindai QR pakai kamera belakang (kompatibel iPhone Safari & Android Chrome lewat jsQR lokal)
+export async function startQrScanLoop(videoEl, { onFound, onInvalidQr } = {}) {
+  if (typeof window.jsQR !== 'function') {
+    throw new Error('Modul pembaca QR belum siap. Muat ulang halaman lalu coba lagi.');
+  }
+  const { hasTorch } = await startCamera(videoEl);
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let stopped = false;
+  let lastInvalidAt = 0;
+
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(timer);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    canvas.width = 0;
+    canvas.height = 0;
+    stopCameraStream(videoEl);
+  };
+
+  const timer = setInterval(() => {
+    if (stopped || videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) return;
+    const scale = Math.min(1, 480 / Math.max(videoEl.videoWidth, videoEl.videoHeight));
+    const w = Math.max(1, Math.round(videoEl.videoWidth * scale));
+    const h = Math.max(1, Math.round(videoEl.videoHeight * scale));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    ctx.drawImage(videoEl, 0, 0, w, h);
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const decoded = window.jsQR(imgData.data, w, h, { inversionAttempts: 'dontInvert' });
+    if (!decoded || !decoded.data) return;
+
+    const targetUrl = parsePairingQrUrl(decoded.data);
+    if (targetUrl) {
+      stop();
+      if (typeof onFound === 'function') onFound(targetUrl);
+    } else if (Date.now() - lastInvalidAt > 2200) {
+      lastInvalidAt = Date.now();
+      if (typeof onInvalidQr === 'function') onInvalidQr(decoded.data);
+    }
+  }, 180);
+
+  return { hasTorch, stop };
+}

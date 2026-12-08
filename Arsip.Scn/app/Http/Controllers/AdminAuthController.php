@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ArsipEnums;
-use App\Http\Middleware\ConnectedDevice;
 use App\Services\OcrProxyService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -55,7 +54,6 @@ class AdminAuthController extends Controller
 
     public function me(Request $request, OcrProxyService $ocrProxy): JsonResponse
     {
-        ConnectedDevice::expireStaleSessions();
         $admin = $request->attributes->get('admin');
 
         $summary = [

@@ -3,14 +3,14 @@ import { escapeHtml, toast, refreshIcons, formatTime, statusBadge, fieldTypeLabe
 
 const PRESET_GROUPS = [
   { title: 'Identitas Nasabah', keys: ['no_cif', 'no_rekening', 'nik', 'nama_nasabah', 'no_hp', 'alamat'] },
-  { title: 'Transaksi & Nominal', keys: ['tanggal_dokumen', 'nominal', 'no_referensi', 'nama_penyetor', 'bank_tujuan', 'jenis_produk'] },
+  { title: 'Transaksi & Nominal', keys: ['tanggal_dokumen', 'nominal', 'no_referensi', 'nama_penyetor', 'bank_tujuan', 'jenis_produk', 'field_status'] },
   { title: 'Pembiayaan & Akad', keys: ['no_akad', 'jenis_akad', 'plafon_pembiayaan', 'no_agunan'] },
   { title: 'Surat & Umum', keys: ['no_surat', 'perihal'] },
 ];
 
 const QUICK_PRESETS = {
   cs: ['no_cif', 'no_rekening', 'nik', 'nama_nasabah', 'jenis_produk', 'tanggal_dokumen'],
-  teller: ['no_rekening', 'nama_nasabah', 'nominal', 'nama_penyetor', 'no_referensi', 'tanggal_dokumen'],
+  teller: ['no_rekening', 'nama_nasabah', 'nominal', 'nama_penyetor', 'no_referensi', 'tanggal_dokumen', 'field_status'],
   pembiayaan: ['no_akad', 'jenis_akad', 'no_cif', 'nama_nasabah', 'plafon_pembiayaan', 'no_agunan', 'tanggal_dokumen'],
   clear: [],
 };
@@ -351,17 +351,17 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
       const dynHeaders = res.columns.map((c) => `<th>${escapeHtml(c.label_field)}</th>`).join('');
       const rowsHtml = res.rows.map((row) => `
         <tr>
-          <td class="tabular">#${row.arsip_id}</td>
-          <td>${statusBadge(row.status)}</td>
-          <td><strong>${escapeHtml(row.judul_dokumen)}</strong></td>
+          <td class="tabular nowrap">#${row.arsip_id}</td>
+          <td class="nowrap">${statusBadge(row.status)}</td>
+          <td class="td-title">${escapeHtml(row.judul_dokumen)}</td>
           ${res.columns.map((c) => {
             const raw = row[c.nama_field];
             const val = raw && String(c.tipe_data || '').toUpperCase() === 'DATE' ? isoToDateSlash(String(raw)) : (raw ?? '-');
-            return `<td class="tabular">${escapeHtml(val)}</td>`;
+            return `<td class="td-cell tabular">${escapeHtml(val)}</td>`;
           }).join('')}
-          <td><span class="location-pill tabular">${escapeHtml(row.lokasi_fisik)}</span></td>
-          <td class="tabular">${formatTime(row.scanned_at)}</td>
-          <td class="nowrap">
+          <td class="nowrap"><span class="location-pill tabular">${escapeHtml(row.lokasi_fisik)}</span></td>
+          <td class="tabular nowrap td-time">${formatTime(row.scanned_at)}</td>
+          <td class="nowrap td-actions">
             <button class="btn btn-outline btn-sm" data-arsip-edit="${row.arsip_id}">Edit</button>
             <button class="btn btn-danger btn-sm" data-arsip-del="${row.arsip_id}">Hapus</button>
           </td>
@@ -369,8 +369,8 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
       `).join('');
 
       outEl.innerHTML = `
-        <div class="table-wrap">
-          <table class="data-table">
+        <div class="table-wrap table-wrap--scroll">
+          <table class="data-table data-table--compact">
             <thead><tr><th>ID</th><th>Status</th><th>Judul</th>${dynHeaders}<th>Lokasi Fisik</th><th>Waktu</th><th>Aksi</th></tr></thead>
             <tbody>${rowsHtml}</tbody>
           </table>
@@ -399,7 +399,8 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
     const cat = state.jenisBerkas.find((c) => c.id === catId);
     if (!cat) return;
     editingCatId = catId;
-    document.getElementById('edit-fields-title').textContent = `Ceklis Kolom: ${cat.nama_berkas}`;
+    document.getElementById('edit-fields-title').textContent = `Edit Dokumen: ${cat.nama_berkas}`;
+    document.getElementById('edit-fields-nama').value = cat.nama_berkas || '';
     const activeNames = new Set(cat.fields.map((f) => f.nama_field));
     const summaryNames = new Set(
       cat.fields.filter((f) => Number(f.show_in_summary ?? 1) === 1).map((f) => f.nama_field)
@@ -517,6 +518,7 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
                   <option value="NUMBER">Angka (0-9)</option>
                   <option value="CURRENCY">Nominal Rupiah</option>
                   <option value="DATE">Tanggal (DD/MM/YYYY)</option>
+                  <option value="STATUS">Pilihan Status (Dropdown Bank)</option>
                 </select>
               </div>
               <div class="field-group"><label class="field-label">Kata Kunci OCR</label><input class="input" name="kata_kunci_label" placeholder="Mis: NPWP|No. NPWP"></div>
@@ -649,6 +651,7 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
         <option value="NUMBER">Angka</option>
         <option value="CURRENCY">Rupiah</option>
         <option value="DATE">Tanggal</option>
+        <option value="STATUS">Pilihan Status</option>
       </select>
       <input class="input filter-select--sm" data-cf="keyword" placeholder="Kata kunci OCR">
       <button type="button" class="btn btn-danger btn-icon" aria-label="Hapus kolom">×</button>
@@ -688,11 +691,18 @@ export function createMasterModule(state, { onMasterChanged, onOpenCreateArsip, 
   const closeEdit = () => document.getElementById('modal-edit-fields').classList.add('hidden');
   document.getElementById('btn-save-edit-fields').addEventListener('click', async () => {
     if (!editingCatId) return;
+    const namaInput = document.getElementById('edit-fields-nama');
+    const namaBerkas = namaInput.value.trim();
+    if (namaBerkas.length < 2) {
+      toast('Judul dokumen minimal 2 karakter.', 'error');
+      namaInput.focus();
+      return;
+    }
     const { presetIds, summaryIds } = collectChecklistSelection('#edit-fields-checklist');
     try {
       const res = await apiRequest(`/api/admin/master/jenis-berkas/${editingCatId}/fields`, {
         method: 'PUT',
-        body: { field_preset_ids: presetIds, summary_preset_ids: summaryIds },
+        body: { nama_berkas: namaBerkas, field_preset_ids: presetIds, summary_preset_ids: summaryIds },
       });
       toast(res.message);
       closeEdit();

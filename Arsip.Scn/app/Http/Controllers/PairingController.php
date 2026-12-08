@@ -3,8 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ArsipEnums;
-use App\Http\Middleware\ConnectedDevice;
-use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -65,7 +63,6 @@ class PairingController extends Controller
         ]);
 
         $qrHash = hash('sha256', trim($data['code']));
-        ConnectedDevice::expireStaleSessions();
 
         $devName = trim($data['nama_perangkat']);
         $devUid = trim($data['device_identifier']);
@@ -208,9 +205,6 @@ class PairingController extends Controller
 
     public function listDevices(): JsonResponse
     {
-        ConnectedDevice::expireStaleSessions();
-        $maxHours = ConnectedDevice::maxSessionHours();
-
         $devices = DB::table('perangkat_hp as p')
             ->leftJoin('admin as a', 'a.id', '=', 'p.status_updated_by_admin_id')
             ->select(
@@ -224,16 +218,13 @@ class PairingController extends Controller
             ->orderByRaw("CASE p.status WHEN 'WAITING_APPROVAL' THEN 1 WHEN 'CONNECTED' THEN 2 WHEN 'DISCONNECTED' THEN 3 WHEN 'BLOCKED' THEN 4 WHEN 'REJECTED' THEN 5 ELSE 9 END")
             ->orderByDesc('p.requested_at')
             ->get()
-            ->map(function (object $d) use ($maxHours): object {
+            ->map(function (object $d): object {
                 $d->has_token = (bool) $d->has_token;
-                $d->session_expires_at = ($d->status === ArsipEnums::DEVICE_CONNECTED && $d->approved_at)
-                    ? Carbon::parse($d->approved_at)->addHours($maxHours)->toIso8601String()
-                    : null;
 
                 return $d;
             });
 
-        return response()->json(['ok' => true, 'devices' => $devices, 'max_session_hours' => $maxHours]);
+        return response()->json(['ok' => true, 'devices' => $devices]);
     }
 
     public function approveDevice(Request $request, int $id): JsonResponse

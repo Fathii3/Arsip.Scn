@@ -21,7 +21,7 @@ final class ArsipEnums
     public const ARSIP_APPROVED = 'APPROVED';
     public const ARSIP_DELETED = 'DELETED';
 
-    public const FIELD_TYPES = ['TEXT', 'TEXT_UPPER', 'ALPHANUMERIC', 'NUMBER', 'CURRENCY', 'DATE'];
+    public const FIELD_TYPES = ['TEXT', 'TEXT_UPPER', 'ALPHANUMERIC', 'NUMBER', 'CURRENCY', 'DATE', 'STATUS'];
 
     public const DEVICE_CONTROL_MAP = [
         self::DEVICE_REJECTED => 'REJECT',

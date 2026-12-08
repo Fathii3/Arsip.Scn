@@ -1,6 +1,6 @@
 import { apiRequest, DEVICE_TOKEN_KEY } from './api.js';
-import { escapeHtml, toast, refreshIcons, fieldTypeLabel, typedInputAttrs, bindTypedInputs } from './ui.js';
-import { startCamera, stopCameraStream, captureFrameAndStop, toggleTorch } from './camera.js';
+import { escapeHtml, toast, refreshIcons, fieldTypeLabel, typedInputAttrs, bindTypedInputs, isStatusField, renderStatusSelectHtml } from './ui.js';
+import { startCamera, stopCameraStream, captureFrameAndStop, toggleTorch, startQrScanLoop } from './camera.js';
 
 const LOC_KEY = 'arsip_scanner_last_boks_id';
 
@@ -17,11 +17,25 @@ const state = {
   lastSummary: {},
 };
 
+let stopActiveQrScan = null;
+
+function closeCameraOverlay() {
+  if (stopActiveQrScan) {
+    stopActiveQrScan();
+    stopActiveQrScan = null;
+  } else {
+    stopCameraStream(document.getElementById('camera-video'));
+  }
+  document.getElementById('camera-overlay').classList.add('hidden');
+  document.getElementById('camera-guide').classList.remove('camera-guide--qr');
+  document.getElementById('btn-shutter').classList.remove('hidden');
+  document.getElementById('btn-toggle-torch').textContent = 'Flash';
+}
+
 function showBlocked(msg) {
-  stopCameraStream(document.getElementById('camera-video'));
+  closeCameraOverlay();
   document.getElementById('screen-setup').classList.add('hidden');
   document.getElementById('screen-review').classList.add('hidden');
-  document.getElementById('camera-overlay').classList.add('hidden');
   document.getElementById('screen-blocked').classList.remove('hidden');
   document.getElementById('blocked-msg').textContent = msg;
   const badge = document.getElementById('scanner-conn-badge');
@@ -168,7 +182,23 @@ function openReviewScreen(ocrData = null) {
   if (fields.length) {
     dynWrap.innerHTML = fields.map((f) => {
       const id = `dyn_${f.nama_field}`;
-      const { value, attrs } = typedInputAttrs(f.tipe_data, extracted[f.nama_field] || '');
+      const rawVal = extracted[f.nama_field] || '';
+      if (isStatusField(f.nama_field, f.label_field, f.tipe_data)) {
+        const selectHtml = renderStatusSelectHtml({
+          id,
+          dataAttr: `data-template-field="${escapeHtml(f.nama_field)}"`,
+          tipeData: f.tipe_data,
+          rawValue: rawVal,
+          required: Boolean(f.is_required),
+        });
+        return `
+          <div class="field-group">
+            <label class="field-label" for="${id}">${escapeHtml(f.label_field)} <span class="field-type-tag">(Pilihan)</span> ${f.is_required ? '*' : ''}</label>
+            ${selectHtml}
+          </div>
+        `;
+      }
+      const { value, attrs } = typedInputAttrs(f.tipe_data, rawVal);
       const inputHtml = `<input class="input tabular" id="${id}" ${attrs} data-template-field="${escapeHtml(f.nama_field)}" value="${escapeHtml(value)}" ${f.is_required ? 'required' : ''}>`;
       const isDate = String(f.tipe_data || '').toUpperCase() === 'DATE';
       return `
@@ -181,11 +211,6 @@ function openReviewScreen(ocrData = null) {
     bindTypedInputs(dynWrap);
   } else {
     dynWrap.innerHTML = '';
-    const customWrap = document.getElementById('review-custom-rows');
-    customWrap.innerHTML = '';
-    Object.entries(extracted).forEach(([k, v]) => {
-      if (k !== 'judul_saran' && v) addCustomRow(k, v);
-    });
   }
 
   // buka otomatis teks mentah ocr kalau masih ada kolom yang belum keisi
@@ -197,31 +222,51 @@ function openReviewScreen(ocrData = null) {
   refreshIcons();
 }
 
-function addCustomRow(keyVal = '', valVal = '') {
-  const wrap = document.getElementById('review-custom-rows');
-  const row = document.createElement('div');
-  row.className = 'custom-field-row';
-  row.innerHTML = `
-    <input class="input" data-ck="k" placeholder="Nama Kolom" value="${escapeHtml(keyVal)}">
-    <input class="input" data-ck="v" placeholder="Isi nilai" value="${escapeHtml(valVal)}">
-    <button type="button" class="btn btn-danger btn-icon" aria-label="Hapus kolom">×</button>
-  `;
-  row.querySelector('button').addEventListener('click', () => row.remove());
-  wrap.appendChild(row);
-}
-
 async function openCameraFlow() {
   if (!validateBeforeScan()) return;
+  closeCameraOverlay();
   const { bag, catName } = getSelectedCategoryMeta();
   document.getElementById('camera-chip-title').textContent = `${bag} · ${catName}`;
+  document.getElementById('camera-hint').textContent = 'Hanya area di dalam kotak pembatas yang diambil (kamera langsung mati)';
+  document.getElementById('camera-guide').classList.remove('camera-guide--qr');
+  document.getElementById('btn-shutter').classList.remove('hidden');
   document.getElementById('camera-overlay').classList.remove('hidden');
 
   try {
     const { hasTorch } = await startCamera(document.getElementById('camera-video'));
     document.getElementById('btn-toggle-torch').classList.toggle('hidden', !hasTorch);
   } catch (err) {
-    document.getElementById('camera-overlay').classList.add('hidden');
+    closeCameraOverlay();
     toast(err.message, 'error');
+  }
+}
+
+async function openQrReconnectFlow() {
+  closeCameraOverlay();
+  document.getElementById('camera-chip-title').textContent = 'Scan QR Pairing di Laptop Admin';
+  document.getElementById('camera-hint').textContent = 'Arahkan kotak ke QR di Dashboard Admin, otomatis terbaca';
+  document.getElementById('camera-guide').classList.add('camera-guide--qr');
+  document.getElementById('btn-shutter').classList.add('hidden');
+  document.getElementById('camera-overlay').classList.remove('hidden');
+
+  try {
+    const { hasTorch, stop } = await startQrScanLoop(document.getElementById('camera-video'), {
+      onFound: (targetUrl) => {
+        stopActiveQrScan = null;
+        document.getElementById('camera-overlay').classList.add('hidden');
+        localStorage.removeItem(DEVICE_TOKEN_KEY);
+        toast('QR terbaca. Membuka halaman hubungkan...');
+        window.location.href = targetUrl;
+      },
+      onInvalidQr: () => {
+        toast('QR ini bukan kode pairing ArsipScan.', 'warn');
+      },
+    });
+    stopActiveQrScan = stop;
+    document.getElementById('btn-toggle-torch').classList.toggle('hidden', !hasTorch);
+  } catch (err) {
+    closeCameraOverlay();
+    toast(err.message || 'Kamera tidak dapat dibuka. Scan QR lewat aplikasi Kamera bawaan HP.', 'error');
   }
 }
 
@@ -275,15 +320,6 @@ async function submitArsip() {
     const v = inp.value.trim();
     fieldValues[k] = v;
     if ((state.initialFieldSnapshot[k] || '') !== v) isKoreksi = true;
-  });
-
-  document.querySelectorAll('#review-custom-rows > div').forEach((row) => {
-    const k = row.querySelector('[data-ck="k"]').value.trim();
-    const v = row.querySelector('[data-ck="v"]').value.trim();
-    if (k) {
-      fieldValues[k] = v;
-      isKoreksi = true;
-    }
   });
 
   const btn = document.getElementById('btn-submit-arsip');
@@ -398,11 +434,17 @@ async function init() {
 
   document.getElementById('btn-refresh-scanner').addEventListener('click', () => loadMasterData({ manual: true }));
   document.getElementById('btn-recheck-blocked').addEventListener('click', () => loadMasterData({ manual: true }));
+  document.getElementById('btn-scan-qr-reconnect').addEventListener('click', openQrReconnectFlow);
   document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      closeCameraOverlay();
+      return;
+    }
     if (document.visibilityState === 'visible' && (!state.device || !document.getElementById('screen-blocked').classList.contains('hidden'))) {
       loadMasterData();
     }
   });
+  window.addEventListener('pagehide', closeCameraOverlay);
 
   document.getElementById('btn-open-location').addEventListener('click', () => {
     renderLocationSheet();
@@ -427,7 +469,6 @@ async function init() {
   document.getElementById('btn-open-camera').addEventListener('click', openCameraFlow);
   document.getElementById('btn-manual-input').addEventListener('click', () => {
     if (!validateBeforeScan()) return;
-    document.getElementById('review-custom-rows').innerHTML = '';
     openReviewScreen(null);
   });
   document.getElementById('btn-back-setup').addEventListener('click', () => {
@@ -435,10 +476,7 @@ async function init() {
     document.getElementById('screen-setup').classList.remove('hidden');
   });
 
-  document.getElementById('btn-close-camera').addEventListener('click', () => {
-    stopCameraStream(document.getElementById('camera-video'));
-    document.getElementById('camera-overlay').classList.add('hidden');
-  });
+  document.getElementById('btn-close-camera').addEventListener('click', closeCameraOverlay);
   document.getElementById('btn-toggle-torch').addEventListener('click', async () => {
     const on = await toggleTorch();
     document.getElementById('btn-toggle-torch').textContent = on ? 'Flash ON' : 'Flash';
@@ -456,7 +494,6 @@ async function init() {
     }
   });
 
-  document.getElementById('btn-add-review-custom').addEventListener('click', () => addCustomRow());
   document.getElementById('btn-retake-photo').addEventListener('click', openCameraFlow);
   document.getElementById('btn-submit-arsip').addEventListener('click', submitArsip);
 
@@ -464,7 +501,6 @@ async function init() {
     document.getElementById('sheet-success').classList.add('hidden');
     document.getElementById('screen-review').classList.add('hidden');
     document.getElementById('screen-setup').classList.remove('hidden');
-    document.getElementById('review-custom-rows').innerHTML = '';
     state.rawOcrText = '';
     state.lastSummary = {};
   });

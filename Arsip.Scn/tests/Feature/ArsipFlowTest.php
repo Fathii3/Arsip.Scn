@@ -134,7 +134,12 @@ class ArsipFlowTest extends TestCase
             'tipe_data' => 'ALPHANUMERIC',
             'kata_kunci_label' => 'Ref',
         ])->assertStatus(201)->json('preset.id');
-        $this->createdPresetIds = [$p1, $p2, $p3, $p4, $p5, $p6];
+        $p7 = $this->postJson('/api/admin/master/field-presets', [
+            'label_field' => 'Status Uji',
+            'tipe_data' => 'STATUS',
+            'kata_kunci_label' => 'Status',
+        ])->assertStatus(201)->json('preset.id');
+        $this->createdPresetIds = [$p1, $p2, $p3, $p4, $p5, $p6, $p7];
 
         // 4. bikin bagian & jenis dokumen baru -> tabel fisiknya harus kebentuk otomatis
         $bagRes = $this->postJson('/api/admin/master/bagian', [
@@ -159,11 +164,16 @@ class ArsipFlowTest extends TestCase
         $this->assertContains('no_rekening_uji', $svc->getExistingColumns($tableName));
         $this->assertContains('nama_nasabah_uji', $svc->getExistingColumns($tableName));
 
-        // 5. tambah ceklis kolom & atur mana yang tampil di luar
+        // 5. ubah judul dokumen, tambah ceklis kolom, & atur mana yang tampil di luar
         $this->putJson("/api/admin/master/jenis-berkas/{$this->createdJenisId}/fields", [
-            'field_preset_ids' => [$p1, $p2, $p3, $p4, $p5, $p6],
+            'nama_berkas' => 'Buka Rekening Uji Diedit',
+            'field_preset_ids' => [$p1, $p2, $p3, $p4, $p5, $p6, $p7],
             'summary_preset_ids' => [$p1, $p2, $p3],
-        ])->assertOk();
+        ])->assertOk()->assertJsonPath('nama_berkas', 'Buka Rekening Uji Diedit');
+        $this->assertSame(
+            'Buka Rekening Uji Diedit',
+            DB::table('jenis_berkas')->where('id', $this->createdJenisId)->value('nama_berkas')
+        );
         $this->assertContains('nominal_uji', $svc->getExistingColumns($tableName));
         $this->assertContains('tanggal_uji', $svc->getExistingColumns($tableName));
         $this->assertContains('nama_kapital_uji', $svc->getExistingColumns($tableName));
@@ -321,6 +331,7 @@ class ArsipFlowTest extends TestCase
                     'no_referensi_uji' => 'REF 2026 001',
                     'nominal_uji' => '2500000',
                     'tanggal_uji' => '12/04/2026',
+                    'status_uji' => 'Berhasil',
                 ],
                 'raw_ocr_text' => 'No. Rek: 7190283910 Nama: Ahmad Fauzi Jumlah: Rp 2.500.000 Tanggal: 12/04/2026',
             ])->assertStatus(201);
@@ -334,6 +345,7 @@ class ArsipFlowTest extends TestCase
         $this->assertSame('REF 2026 001', $physRow->no_referensi_uji);
         $this->assertSame('Rp 2.500.000', $physRow->nominal_uji);
         $this->assertSame('2026-04-12', $physRow->tanggal_uji);
+        $this->assertSame('Berhasil', $physRow->status_uji);
         $this->assertSame('PENDING', $physRow->status);
 
         // 9. admin setujui arsip -> status jadi APPROVED & ketemu waktu dicari
@@ -389,21 +401,23 @@ class ArsipFlowTest extends TestCase
             'device_identifier' => 'dev-uji-0001',
         ])->assertStatus(403)->assertJsonPath('code', 'DEVICE_BLOCKED');
 
-        // 11. kalau lewat batas 3 jam sesi, hp otomatis putus
+        // 11. tanpa batas 3 jam: meski sudah terhubung >10 jam, HP tetap aktif sampai server dimatikan/diputus admin
         $this->patchJson("/api/admin/devices/{$this->createdDeviceId}/status", [
             'status' => 'CONNECTED',
         ])->assertOk();
         DB::table('perangkat_hp')->where('id', $this->createdDeviceId)->update([
-            'approved_at' => now()->subHours(3)->subMinute(),
+            'approved_at' => now()->subHours(10),
         ]);
         $this->withHeader('X-Device-Token', $deviceToken)
             ->getJson('/api/scanner/master-data')
-            ->assertStatus(403)
-            ->assertJsonPath('code', 'DEVICE_SESSION_EXPIRED');
-        $this->assertSame('DISCONNECTED', DB::table('perangkat_hp')->where('id', $this->createdDeviceId)->value('status'));
-        $this->assertNull(DB::table('perangkat_hp')->where('id', $this->createdDeviceId)->value('auth_token_hash'));
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+        $this->assertSame('CONNECTED', DB::table('perangkat_hp')->where('id', $this->createdDeviceId)->value('status'));
 
-        // 12. hp yang udah putus kalau scan qr lagi tinggal pakai ulang datanya
+        // 12. putus HP manual lalu scan QR lagi -> pakai ulang datanya tanpa bikin baris duplikat
+        $this->patchJson("/api/admin/devices/{$this->createdDeviceId}/status", [
+            'status' => 'DISCONNECTED',
+        ])->assertOk();
         $rePair = $this->postJson('/api/pairing/request', [
             'code' => $qr2->json('code'),
             'nama_perangkat' => 'HP Uji CS 1 Reconnect',

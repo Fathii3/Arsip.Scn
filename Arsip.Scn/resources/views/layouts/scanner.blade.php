@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/assets/css/base.css">
   <link rel="stylesheet" href="/assets/css/scanner.css">
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+  <script src="/assets/js/vendor/jsQR.js" defer></script>
 </head>
 <body class="scanner-body">
   @yield('content')
